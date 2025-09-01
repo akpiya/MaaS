@@ -13,7 +13,7 @@ The overall product is broken down into the frontend and backend.
 3. Call backend endpoint to begin meshing process.
 4. Periodically get the status of the job id and display the status to the user.
 5. Once meshing is complete, retrieve the job_id and allow the user to download the final mesh. 
-6. Display the volume mesh as the output once computed.
+6. Display the volu1me mesh as the output once computed.
 
 ### Backend
 
