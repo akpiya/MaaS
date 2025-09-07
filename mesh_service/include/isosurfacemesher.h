@@ -7,6 +7,8 @@
 #include "mesher.h"
 #include "vertex.h"
 #include "constants.h"
+#include "surfacemesh.h"
+#include "volumemesh.h"
 
 
 template<typename T>
@@ -27,7 +29,8 @@ struct VertexKeyHash {
 
 using VertexHashMap = std::unordered_map<std::tuple<int, int, int, Vertex::Color>, int, VertexKeyHash>;
 
-struct IsosurfaceMesher : public Mesher {
+
+class IsosurfaceMesher : public Mesher {
 public:
     using Mesher::Mesher;
     
@@ -50,6 +53,10 @@ public:
         int dir    
     );
 
+    std::expected<void, std::string> to_csv(const std::string& filename);
+    std::expected<void, std::string> to_obj(const std::string& filename);
+
+private:
     VolumeMesh   m_volume_mesh {};
     SurfaceMesh  m_surface_mesh {};
 };

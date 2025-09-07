@@ -144,7 +144,7 @@ std::expected<void, std::string> IsosurfaceMesher::generate_tetrahedra_in_dir(
         red_coord,
         Vertex::Color::Red, 
         vtx2idx,
-        m_volume_mesh.vertices()
+        m_volume_mesh.vertices
     ) };
 
     ArrD<int> other_idxs_coord { idxs_coord };
@@ -158,7 +158,7 @@ std::expected<void, std::string> IsosurfaceMesher::generate_tetrahedra_in_dir(
         other_red_coord,
         Vertex::Color::Red, 
         vtx2idx,
-        m_volume_mesh.vertices()
+        m_volume_mesh.vertices
     ) };
 
     constexpr std::array<std::array<int, 2>, 8> offsets = {{
@@ -199,7 +199,7 @@ std::expected<void, std::string> IsosurfaceMesher::generate_tetrahedra_in_dir(
             first_vtx_coord, 
             Vertex::Color::Black,
             vtx2idx,
-            m_volume_mesh.vertices()
+            m_volume_mesh.vertices
         );
 
         int second_idx = get_or_insert_vertex_idx(
@@ -207,13 +207,21 @@ std::expected<void, std::string> IsosurfaceMesher::generate_tetrahedra_in_dir(
             second_vtx_coord,
             Vertex::Color::Black,
             vtx2idx,
-            m_volume_mesh.vertices()
+            m_volume_mesh.vertices
         );
         
-        m_volume_mesh.tetrahedra().insert(
-            m_volume_mesh.tetrahedra().end(),
+        m_volume_mesh.tetrahedra.insert(
+            m_volume_mesh.tetrahedra.end(),
             { red_center_idx, other_red_idx, first_idx, second_idx }
         );
     }
     return {};
+}
+
+std::expected<void, std::string> IsosurfaceMesher::to_csv(const std::string& filename) {
+    return m_volume_mesh.to_csv(filename);
+}
+
+std::expected<void, std::string> IsosurfaceMesher::to_obj(const std::string& filename) {
+    return m_volume_mesh.to_obj(filename);
 }
