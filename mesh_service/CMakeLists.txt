@@ -32,6 +32,7 @@ set(MESH_SERVICE_SOURCES
     src/isosurfacemesher.cpp
     src/mesh_utils.cpp
     src/vertex.cpp
+    src/volumemesh.cpp
 )
 
 # Main mesh_service executable
