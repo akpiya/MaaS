@@ -1,4 +1,7 @@
 #include "isosurfacemesher.h"
+#include "bvh/v2/default_builder.h"
+#include "bvh/v2/executor.h"
+#include "surfacemesh.h"
 
 #define TINYOBJLOADER_IMPLEMENTATION
 #include <tiny_obj_loader.h>
@@ -9,6 +12,7 @@
 #include <limits>
 #include <cmath>
 #include <utility>
+#include <cassert>
 
 #include "vertex.h"
 #include "mesher.h"
@@ -82,14 +86,27 @@ std::expected<void, std::string> IsosurfaceMesher::obj_to_meshes() {
         return std::unexpected("Error in Mesher::obj_to_meshes(): " + reader.Error());
     }
 
+    auto volume_gen_result = generate_volume_mesh(reader);
+    if (!volume_gen_result.has_value()) {
+        return std::unexpected("Error in Mesher::obj_to_meshes(): " + volume_gen_result.error());
+    }
+
+    auto surface_gen_result = generate_surface_mesh(reader);
+    if (!surface_gen_result.has_value()) {
+        return std::unexpected("Error in Mesher::obj_to_meshes(): " + surface_gen_result.error());
+    }
+    
+    return {};
+}
+
+
+std::expected<void, std::string> IsosurfaceMesher::generate_volume_mesh(const tinyobj::ObjReader& reader) {
     auto& attrib { reader.GetAttrib() };
-    auto& shapes { reader.GetShapes() };
 
     // array{ (minX, numX), (minY, numY), (minZ, numZ)}
     auto volume_mesh_dims = generate_bounding_box(attrib, m_config);
 
     VertexHashMap vtxs2idxs {};
-
 
     // create uniform tetrahedra mesh in positive x, y, z direction.
     // creates 12 tetrahedra per iteration across 3 faces
@@ -108,18 +125,77 @@ std::expected<void, std::string> IsosurfaceMesher::obj_to_meshes() {
                 }; 
 
                 for (int dir = 0; dir < Constants::DIMENSIONS; ++dir) {
-                    generate_tetrahedra_in_dir(
+                    auto res = generate_tetrahedra_in_dir(
                         coord_idxs,
                         vtx_coord,
                         vtxs2idxs, 
                         dir
                     );
+                    if (!res.has_value())
+                        return res;
                 }
             }
         }
     }
     return {};
 }
+
+
+std::expected<void, std::string> IsosurfaceMesher::generate_surface_mesh(const tinyobj::ObjReader& reader) {
+    auto& attrib { reader.GetAttrib() };
+    auto& shapes  { reader.GetShapes() };
+
+    assert((shapes.size() == 1) && "Expecting only one shape");
+
+    m_surface_mesh.tris.clear();
+
+    for (std::size_t shapes_idx { 0 }; shapes_idx < shapes[0].mesh.indices.size(); shapes_idx += 3) {
+        std::array<SurfaceMesh::Vec3, 3> tri_vtxs;
+
+        for (std::size_t shapes_offset { 0 }; shapes_offset < 3; ++shapes_offset) {
+            auto vtx_idx { shapes[0].mesh.indices[shapes_idx + shapes_offset].vertex_index };
+
+            for (std::size_t vtx_offset { 0 }; vtx_offset < 3; ++vtx_offset) {
+                tri_vtxs[shapes_offset].values[vtx_offset] = attrib.vertices[vtx_idx + vtx_offset];
+            }
+        }
+        m_surface_mesh.tris.emplace_back(tri_vtxs[0], tri_vtxs[1], tri_vtxs[2]);
+    }
+
+    bvh::v2::ThreadPool thread_pool;
+    bvh::v2::ParallelExecutor executor(thread_pool);
+
+    m_surface_mesh.bboxes.resize(m_surface_mesh.tris.size());
+    m_surface_mesh.centers.resize(m_surface_mesh.tris.size());
+    m_surface_mesh.precomputed_tris.resize(m_surface_mesh.tris.size());
+
+    executor.for_each(0, m_surface_mesh.tris.size(), [&] (size_t begin, size_t end) {
+        for (size_t i = begin; i < end; ++i) {
+            m_surface_mesh.bboxes[i] = m_surface_mesh.tris[i].get_bbox();
+            m_surface_mesh.centers[i] = m_surface_mesh.tris[i].get_center();
+        }
+    });
+
+    typename bvh::v2::DefaultBuilder<SurfaceMesh::Node>::Config config;
+    config.quality = bvh::v2::DefaultBuilder<SurfaceMesh::Node>::Quality::High;
+    m_surface_mesh.bvh = bvh::v2::DefaultBuilder<SurfaceMesh::Node>::build(
+        thread_pool, 
+        m_surface_mesh.bboxes,
+        m_surface_mesh.centers, 
+        config
+    );
+
+    static constexpr bool should_permute { true };
+    executor.for_each(0, m_surface_mesh.tris.size(), [&](size_t begin, size_t end) {
+        for (size_t i = begin; i < end; ++i) {
+            auto j = should_permute ? m_surface_mesh.bvh.prim_ids[i] : i;
+            m_surface_mesh.precomputed_tris[i] = m_surface_mesh.tris[j];
+        }
+    });
+    
+    return {};
+}
+
 
 std::expected<void, std::string> IsosurfaceMesher::generate_tetrahedra_in_dir(
     ArrD<int> idxs_coord, 
