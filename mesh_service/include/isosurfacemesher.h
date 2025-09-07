@@ -1,9 +1,9 @@
 #ifndef ISOSURFACEMESHER_H
 #define ISOSURFACEMESHER_H
 
+#include <tiny_obj_loader.h>
 #include <unordered_map>
 #include <tuple>
-
 #include "mesher.h"
 #include "vertex.h"
 #include "constants.h"
@@ -40,6 +40,10 @@ public:
     /// @return bool whether parsing succeeded or failed.
     std::expected<void, std::string> obj_to_meshes();
     
+    std::expected<void, std::string> generate_volume_mesh(const tinyobj::ObjReader& reader);
+    std::expected<void, std::string> generate_surface_mesh(const tinyobj::ObjReader& reader);
+
+
     /// @brief 
     /// @param idxs_coord 
     /// @param coord 
