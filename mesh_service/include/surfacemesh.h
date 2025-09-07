@@ -1,9 +1,8 @@
 #ifndef SURFACEMESH_H
 #define SURFACEMESH_H
 
-class SurfaceMesh
-{
-private:
-    
-}
+class SurfaceMesh {
+
+};
+
 #endif // SURFACEMESH_H

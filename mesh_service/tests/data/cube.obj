@@ -1,0 +1,31 @@
+# Cube OBJ File
+# 8 vertices, 12 triangular faces
+
+# Vertices (x, y, z coordinates)
+v -1.0 -1.0  1.0
+v  1.0 -1.0  1.0
+v  1.0  1.0  1.0
+v -1.0  1.0  1.0
+v -1.0 -1.0 -1.0
+v  1.0 -1.0 -1.0
+v  1.0  1.0 -1.0
+v -1.0  1.0 -1.0
+
+# Faces (using vertex indices - squares)
+# Front face
+f 1 2 3 4
+
+# Back face
+f 5 8 7 6
+
+# Left face
+f 5 1 4 8
+
+# Right face
+f 2 6 7 3
+
+# Top face
+f 4 3 7 8
+
+# Bottom face
+f 5 6 2 1

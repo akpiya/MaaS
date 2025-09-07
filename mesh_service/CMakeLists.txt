@@ -14,22 +14,51 @@ FetchContent_Declare(
 )
 
 FetchContent_Declare(
-    objloader
-    GIT_REPOSITORY https://github.com/Bly7/OBJ-Loader.git
-    GIT_TAG 03b06bf50bca2953a0ccd2d2ba373b27f46eecf2
+    tinyobjloader
+    GIT_REPOSITORY https://github.com/tinyobjloader/tinyobjloader.git
+    GIT_TAG a4e519b0a0f29c790464fcfeadfe25a7f9fa15ff
 )
 
-FetchContent_MakeAvailable(bvh objloader)
+FetchContent_Declare(
+    googletest
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG v1.17.0
+)
 
-add_executable(
-    maas_mesh_service 
+FetchContent_MakeAvailable(bvh tinyobjloader googletest)
+
+# Source files for mesh service
+set(MESH_SERVICE_SOURCES
+    src/isosurfacemesher.cpp
+    src/mesh_utils.cpp
+    src/volumemesh.cpp
+    src/vertex.cpp
+)
+
+# Main mesh_service executable
+add_executable(maas_mesh_service 
     src/main.cpp
+    ${MESH_SERVICE_SOURCES}
 )
 
 target_include_directories(maas_mesh_service PRIVATE 
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/common
-    ${objloader_SOURCE_DIR}
 )
 target_compile_options(maas_mesh_service PRIVATE -Wall -Wextra -pedantic)
-target_link_libraries(maas_mesh_service PRIVATE bvh)
+target_link_libraries(maas_mesh_service PRIVATE bvh tinyobjloader)
+
+# Testing executable
+add_executable(
+    mesh_service_test
+    tests/test_isosurfacemesher.cpp
+    ${MESH_SERVICE_SOURCES}
+)
+target_include_directories(mesh_service_test PRIVATE 
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/common
+)
+
+target_compile_definitions(mesh_service_test PRIVATE UNIT_TEST)
+target_compile_options(mesh_service_test PRIVATE -Wall -Wextra -pedantic)
+target_link_libraries(mesh_service_test PRIVATE gtest_main tinyobjloader)
