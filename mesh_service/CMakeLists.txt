@@ -31,7 +31,6 @@ FetchContent_MakeAvailable(bvh tinyobjloader googletest)
 set(MESH_SERVICE_SOURCES
     src/isosurfacemesher.cpp
     src/mesh_utils.cpp
-    src/volumemesh.cpp
     src/vertex.cpp
 )
 
