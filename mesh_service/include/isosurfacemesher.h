@@ -34,11 +34,16 @@ class IsosurfaceMesher : public Mesher {
 public:
     using Mesher::Mesher;
     
-    bool run();
+    std::expected<void, std::string> run();
 
     /// @brief  Parses obj file specified in MesherConfig generating a VolumeMesh and SurfaceMesh
     /// @return bool whether parsing succeeded or failed.
     std::expected<void, std::string> obj_to_meshes();
+
+    /// @brief Adds sign to the vertices (whether a vertex is inside or outside the mesh) based on the surface mesh.
+    std::expected<void, std::string> sign_volume_vertices();
+
+    int count_ray_intersections(SurfaceMesh::Ray& ray);
     
     std::expected<void, std::string> generate_volume_mesh(const tinyobj::ObjReader& reader);
     std::expected<void, std::string> generate_surface_mesh(const tinyobj::ObjReader& reader);

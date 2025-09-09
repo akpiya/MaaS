@@ -20,7 +20,7 @@ public:
     Mesher() = delete;
     Mesher(const MesherConfig& config) : m_config{ config } {};
     
-    virtual bool run() = 0;
+    virtual std::expected<void, std::string> run() = 0;
 
 protected:
     bool         initialized { false };

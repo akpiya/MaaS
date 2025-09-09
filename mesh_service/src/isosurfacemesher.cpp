@@ -1,6 +1,7 @@
 #include "isosurfacemesher.h"
 #include "bvh/v2/default_builder.h"
 #include "bvh/v2/executor.h"
+#include "bvh/v2/stack.h"
 #include "surfacemesh.h"
 
 #define TINYOBJLOADER_IMPLEMENTATION
@@ -13,6 +14,7 @@
 #include <cmath>
 #include <utility>
 #include <cassert>
+#include <spdlog/spdlog.h>
 
 #include "vertex.h"
 #include "mesher.h"
@@ -38,11 +40,16 @@ namespace {
         }
 
         for (std::size_t i { 0 }; i < Constants::DIMENSIONS; ++i) {
-            len_array[i] = static_cast<int>(std::ceil((max_array[i] - min_array[i])) / (config.grid_length)) + 2 * config.border;
+            len_array[i] = static_cast<int>(std::ceil((max_array[i] - min_array[i]) / (config.grid_length))) + 2 * config.border;
 
             // offset min_array according to border padding
             min_array[i] -= config.grid_length * config.border;
         }
+
+        spdlog::info("generate_bounding_box(): MinX {:03.2f} MinY {:03.2f} MinZ {:03.2f}", min_array[0], min_array[1], min_array[2]);
+        spdlog::info("generate_bounding_box(): MinY {:03.2f} MaxY {:03.2f} MaxZ {:03.2f}", max_array[0], max_array[1], max_array[2]);
+        spdlog::info("generate_bounding_box(): LenX {0:d} LenY {1:d} LenZ {2:d}", len_array[0], len_array[1], len_array[2]);
+
         return {std::make_pair(min_array[0], len_array[0]),
                 std::make_pair(min_array[1], len_array[1]),
                 std::make_pair(min_array[2], len_array[2])};
@@ -71,9 +78,12 @@ test_generate_bounding_box(const tinyobj::attrib_t& attrib, const MesherConfig& 
 }
 #endif
 
-bool IsosurfaceMesher::run() {
+std::expected<void, std::string> IsosurfaceMesher::run() {
     auto result = obj_to_meshes();
-    return result.has_value();
+    if (!result.has_value())
+        return result;
+    result = sign_volume_vertices();
+    return {};
 }
 
 std::expected<void, std::string> IsosurfaceMesher::obj_to_meshes() {
@@ -99,13 +109,50 @@ std::expected<void, std::string> IsosurfaceMesher::obj_to_meshes() {
     return {};
 }
 
+std::expected<void, std::string> IsosurfaceMesher::sign_volume_vertices() {
+    for (auto& vertex : m_volume_mesh.vertices) {
+        if (vertex.sign != Vertex::Sign::Zero) continue;
+        
+        SurfaceMesh::Ray ray {
+            SurfaceMesh::Vec3(vertex.coords[0], vertex.coords[1], vertex.coords[2]),
+            SurfaceMesh::Vec3(1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0),
+        };
+        
+        int intersection_count { count_ray_intersections(ray) };
+        
+        vertex.sign = (intersection_count % 2 == 1) ? 
+            Vertex::Sign::Negative : Vertex::Sign::Positive;
+    }
+
+    return {};
+}
+
+int IsosurfaceMesher::count_ray_intersections(SurfaceMesh::Ray& ray) {
+    int intersection_count = 0;
+    bvh::v2::SmallStack<SurfaceMesh::Bvh::Index, 64> stack;
+    
+    m_surface_mesh.bvh.intersect<false, false>(
+        ray, m_surface_mesh.bvh.get_root().index, stack,
+        [&] (size_t first, size_t last) -> bool {
+                for (size_t i = first; i < last; ++i) {
+                size_t j = i;
+                if (auto hit = m_surface_mesh.precomputed_tris[j].intersect(ray)) {
+                    ++intersection_count;
+                }
+            }
+            return true;
+        }
+    );
+
+    return intersection_count;
+}
+
 
 std::expected<void, std::string> IsosurfaceMesher::generate_volume_mesh(const tinyobj::ObjReader& reader) {
     auto& attrib { reader.GetAttrib() };
 
     // array{ (minX, numX), (minY, numY), (minZ, numZ)}
     auto volume_mesh_dims = generate_bounding_box(attrib, m_config);
-
     VertexHashMap vtxs2idxs {};
 
     // create uniform tetrahedra mesh in positive x, y, z direction.
@@ -156,7 +203,7 @@ std::expected<void, std::string> IsosurfaceMesher::generate_surface_mesh(const t
             auto vtx_idx { shapes[0].mesh.indices[shapes_idx + shapes_offset].vertex_index };
 
             for (std::size_t vtx_offset { 0 }; vtx_offset < 3; ++vtx_offset) {
-                tri_vtxs[shapes_offset].values[vtx_offset] = attrib.vertices[vtx_idx + vtx_offset];
+                tri_vtxs[shapes_offset].values[vtx_offset] = attrib.vertices[3*vtx_idx + vtx_offset];
             }
         }
         m_surface_mesh.tris.emplace_back(tri_vtxs[0], tri_vtxs[1], tri_vtxs[2]);
@@ -189,7 +236,7 @@ std::expected<void, std::string> IsosurfaceMesher::generate_surface_mesh(const t
     executor.for_each(0, m_surface_mesh.tris.size(), [&](size_t begin, size_t end) {
         for (size_t i = begin; i < end; ++i) {
             auto j = should_permute ? m_surface_mesh.bvh.prim_ids[i] : i;
-            m_surface_mesh.precomputed_tris[i] = m_surface_mesh.tris[j];
+            m_surface_mesh.precomputed_tris[i] = SurfaceMesh::PrecomputedTri(m_surface_mesh.tris[j]);
         }
     });
     

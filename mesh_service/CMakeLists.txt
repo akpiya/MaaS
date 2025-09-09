@@ -25,7 +25,13 @@ FetchContent_Declare(
     GIT_TAG v1.17.0
 )
 
-FetchContent_MakeAvailable(bvh tinyobjloader googletest)
+FetchContent_Declare(
+  spdlog
+  GIT_REPOSITORY https://github.com/gabime/spdlog.git
+  GIT_TAG v1.15.3
+)
+
+FetchContent_MakeAvailable(bvh tinyobjloader spdlog googletest)
 
 # Source files for mesh service
 set(MESH_SERVICE_SOURCES
@@ -46,7 +52,7 @@ target_include_directories(maas_mesh_service PRIVATE
     ${CMAKE_SOURCE_DIR}/common
 )
 target_compile_options(maas_mesh_service PRIVATE -Wall -Wextra -pedantic)
-target_link_libraries(maas_mesh_service PRIVATE bvh tinyobjloader)
+target_link_libraries(maas_mesh_service PRIVATE bvh spdlog tinyobjloader)
 
 # Testing executable
 add_executable(
@@ -61,4 +67,4 @@ target_include_directories(mesh_service_test PRIVATE
 
 target_compile_definitions(mesh_service_test PRIVATE UNIT_TEST)
 target_compile_options(mesh_service_test PRIVATE -Wall -Wextra -pedantic)
-target_link_libraries(mesh_service_test PRIVATE gtest_main tinyobjloader)
+target_link_libraries(mesh_service_test PRIVATE gtest_main spdlog tinyobjloader bvh)

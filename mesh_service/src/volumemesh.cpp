@@ -1,20 +1,23 @@
 #include "volumemesh.h"
 
 #include <expected>
+#include <spdlog/spdlog.h>
 
 std::expected<void, std::string> VolumeMesh::to_csv(const std::string filename) {
+    spdlog::info("start csv write");
     std::ofstream csv_file(filename);
     if (!csv_file.is_open()) {
         return std::unexpected("VolumeMesh::to_csv - Could not open file " + filename);
     }
     
-    csv_file << "x,y,z,color\n";
+    csv_file << "x,y,z,sign\n";
     
     for (const auto& vertex : vertices) {
-        csv_file << vertex.coords[0] << "," << vertex.coords[1] << "," << vertex.coords[2] << "," << vertex.color << "\n";
+        csv_file << vertex.coords[0] << "," << vertex.coords[1] << "," << vertex.coords[2] << "," << vertex.sign << "\n";
     }
     
     csv_file.close();
+    spdlog::info("end csv write");
     return {};
 }
 

@@ -1,20 +1,15 @@
 #include <gtest/gtest.h>
 #include <array>
 #include <utility>
-#include <limits>
-#include <cmath>
-#include <tiny_obj_loader.h>
 
+#include "isosurfacemesher.h"
 #include "constants.h"
 #include "mesher.h"
 #include "vertex.h"
-#include "isosurfacemesher.h"
 
-// Declare the test function
 extern ArrD<std::pair<double, int>> test_generate_bounding_box(const tinyobj::attrib_t& attrib, const MesherConfig& config);
 
 TEST(IsosurfaceTest, generate_bounding_box) {
-    // Setup config
     MesherConfig config;
     config.grid_length = 0.5;
     config.border = 2;
@@ -70,39 +65,97 @@ TEST(IsosurfaceTest, generate_bounding_box_non_origin) {
     EXPECT_EQ(result[2].second, 3);          // len_z
 }
 
-TEST(IsosurfaceTest, generate_tetrahedra_in_dir) {
-    // Setup mesher and config
+TEST(IsosurfaceTest, ray_hit) {
+    // single ray intersecting a triangle with vertices at 
+    // v 0.0 0.0 0.0
+    // v 1.0 0.0 0.0
+    // v 0.0 1.0 0.0
+    // project ray from (0.1, 0.1, 1) in dir (0, 0, -1) - above the triangle pointing down
+    // project ray from (0.1, 0.1, -1) in dir (0, 0, 1) - below the triangle pointing up
+
     MesherConfig config;
-    config.grid_length = 1.0;
-    config.border = 1.0;
+    config.input_filename = std::string { Constants::PROJECT_ROOT_DIR } + "/mesh_service/tests/data/triangle.obj";
+    config.grid_length = 0.5;
+    config.border = 1;
+ 
+    IsosurfaceMesher mesher { config };
+    auto result = mesher.obj_to_meshes();
+
+    SurfaceMesh::Ray downwards_ray {
+        SurfaceMesh::Vec3(0.1, 0.1, 1),
+        SurfaceMesh::Vec3(0.0, 0.0, -1.0),
+    };
+    SurfaceMesh::Ray upwards_ray {
+        SurfaceMesh::Vec3(0.1, 0.1, -1),
+        SurfaceMesh::Vec3(0.0, 0.0, 1.0),
+    };
+
+    int downwards_intersections { mesher.count_ray_intersections(downwards_ray) };
+    int upwards_intersections   { mesher.count_ray_intersections(upwards_ray) };
+    EXPECT_EQ(downwards_intersections, 1);
+    EXPECT_EQ(upwards_intersections, 1);
+}
+
+TEST(IsosurfaceTest, ray_miss) {
+    // triangle with vertices
+    // v 0.0 0.0 0.0
+    // v 1.0 0.0 0.0
+    // v 0.0 1.0 0.0
+    // project ray from (1.0, 1.0, 1.0) in dir (0, 0, -1) - above the triangle pointing down
+    MesherConfig config;
+    config.input_filename = std::string { Constants::PROJECT_ROOT_DIR } + "/mesh_service/tests/data/triangle.obj";
+    config.grid_length = 0.5;
+    config.border = 1;
+ 
+    IsosurfaceMesher mesher { config };
+    auto result = mesher.obj_to_meshes();
+
+    SurfaceMesh::Ray downwards_ray {
+        SurfaceMesh::Vec3(1.0, 1.0, 1.0),
+        SurfaceMesh::Vec3(0.0, 0.0, -1.0),
+    };
+
+    int downwards_intersections { mesher.count_ray_intersections(downwards_ray) };
+    EXPECT_EQ(downwards_intersections, 0);
+}
+
+TEST(IsosurfaceTest, ray_hit_edge) {
+    // single ray intersecting a triangle with vertices at 
+    // v 0.0 0.0 0.0
+    // v 1.0 0.0 0.0
+    // v 0.0 1.0 0.0
+    // project ray from (0.5, 0.0, 1) in dir (0, 0, -1) - above the triangle pointing down
+    // project ray from (0.5, 0.0, -1) in dir (0, 0, 1) - below the triangle pointing up
+
+    
+    MesherConfig config;
+    config.input_filename = std::string { Constants::PROJECT_ROOT_DIR } + "/mesh_service/tests/data/triangle.obj";
+    config.grid_length = 0.5;
+    config.border = 1;
 
     IsosurfaceMesher mesher { config };
+    auto result = mesher.obj_to_meshes();
+
+    SurfaceMesh::Ray downwards_ray {
+        SurfaceMesh::Vec3(0.5, 0.0, 1.0),
+        SurfaceMesh::Vec3(0.0, 0.0, -1.0),
+    };
+
+    SurfaceMesh::Ray upwards_ray {
+        SurfaceMesh::Vec3(0.5, 0.0, -1.0),
+        SurfaceMesh::Vec3(0.0, 0.0, 1.0),
+    };
+
+    int downwards_intersections { mesher.count_ray_intersections(downwards_ray) };
+    int upwards_intersections { mesher.count_ray_intersections(upwards_ray) };
+    EXPECT_EQ(downwards_intersections, 1);
+    EXPECT_EQ(upwards_intersections, 1);
+}
+
+TEST(IsosurfaceTest, ray_tangential) {
+    // single ray intersecting a triangle with vertices at 
+    // v 0.0 0.0 0.0
+    // v 1.0 0.0 0.0
+    // v 0.0 1.0 0.0
     
-    // Test data
-    ArrD<int> idxs_coord = {0, 0, 0};
-    ArrD<double> coord = {0.0, 0.0, 0.0};
-    VertexHashMap vtx2idx;
-    int dir = 0;  // X direction
-    
-    // Call generate_tetrahedron
-    auto result = mesher.generate_tetrahedra_in_dir(idxs_coord, coord, vtx2idx, dir);
-    
-    // Should succeed
-    EXPECT_TRUE(result.has_value());
-    
-    // Should create vertices and tetrahedra
-    // generate_tetrahedron creates 4 tetrahedra (from the loop with 8 offsets, 2 per iteration)
-    // Each tetrahedron has 4 vertices, but vertices are shared, so exact count varies
-    EXPECT_GT(mesher.m_volume_mesh.vertices().size(), 0);
-    EXPECT_GT(mesher.m_volume_mesh.tetrahedra().size(), 0);
-    EXPECT_EQ(mesher.m_volume_mesh.tetrahedra().size() % 4, 0);  // Should be multiple of 4
-    
-    // Verify vertex colors - should have both Red and Black vertices
-    bool has_red = false, has_black = false;
-    for (const auto& vertex : mesher.m_volume_mesh.vertices()) {
-        if (vertex.color == Vertex::Color::Red) has_red = true;
-        if (vertex.color == Vertex::Color::Black) has_black = true;
-    }
-    EXPECT_TRUE(has_red);
-    EXPECT_TRUE(has_black);
 }
