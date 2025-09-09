@@ -152,10 +152,3 @@ TEST(IsosurfaceTest, ray_hit_edge) {
     EXPECT_EQ(upwards_intersections, 1);
 }
 
-TEST(IsosurfaceTest, ray_tangential) {
-    // single ray intersecting a triangle with vertices at 
-    // v 0.0 0.0 0.0
-    // v 1.0 0.0 0.0
-    // v 0.0 1.0 0.0
-    
-}

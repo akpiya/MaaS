@@ -43,6 +43,7 @@ public:
     /// @brief Adds sign to the vertices (whether a vertex is inside or outside the mesh) based on the surface mesh.
     std::expected<void, std::string> sign_volume_vertices();
 
+    void prune_volume_mesh();
     int count_ray_intersections(SurfaceMesh::Ray& ray);
     
     std::expected<void, std::string> generate_volume_mesh(const tinyobj::ObjReader& reader);

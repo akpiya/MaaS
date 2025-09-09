@@ -121,7 +121,7 @@ std::expected<void, std::string> IsosurfaceMesher::sign_volume_vertices() {
         int intersection_count { count_ray_intersections(ray) };
         
         vertex.sign = (intersection_count % 2 == 1) ? 
-            Vertex::Sign::Negative : Vertex::Sign::Positive;
+            Vertex::Sign::Positive : Vertex::Sign::Negative;
     }
 
     return {};
@@ -339,6 +339,61 @@ std::expected<void, std::string> IsosurfaceMesher::generate_tetrahedra_in_dir(
         );
     }
     return {};
+}
+
+void IsosurfaceMesher::prune_volume_mesh() {
+    std::vector<char> keep_idxs(m_volume_mesh.vertices.size(), 0);
+    std::vector<Vertex> new_vertices{};
+    std::vector<int> new_tetrahedra{};
+    std::vector<int> old_to_new(m_volume_mesh.vertices.size(), 0);
+
+    for (std::size_t start { 0 }; start < m_volume_mesh.tetrahedra.size(); start += 4) {
+        bool tetra_needed = false;
+        for (std::size_t offset { 0 }; offset < 4; ++offset) {
+            int vtx_idx { m_volume_mesh.tetrahedra[start + offset] };
+            if (m_volume_mesh.vertices[vtx_idx].sign != Vertex::Sign::Negative) {
+                tetra_needed = true;
+                break;
+            }
+        }
+
+        if (tetra_needed) {
+            for (std::size_t offset { 0 }; offset < 4; ++offset) {
+                int vtx_idx { m_volume_mesh.tetrahedra[start + offset] };
+                keep_idxs[vtx_idx] = 1;
+            }
+        }
+    }
+    
+    // map old to new vertex indices
+    for (std::size_t old_idx { 0 }; old_idx < keep_idxs.size(); ++old_idx) {
+        if (!keep_idxs[old_idx])
+            continue;
+        old_to_new[old_idx] = new_vertices.size();
+        new_vertices.push_back(m_volume_mesh.vertices[old_idx]);
+    }
+    
+    // remove/update tetrahedra
+    for (std::size_t idx { 0 }; idx < m_volume_mesh.tetrahedra.size(); idx += 4) {
+        bool keep_tetrahedra { true };
+        for (std::size_t offset { 0 }; offset < 4; ++offset) {
+            if (!keep_idxs[m_volume_mesh.tetrahedra[idx + offset]]) {
+                keep_tetrahedra = false;
+                break;
+            }
+        }
+
+        if (!keep_tetrahedra)
+            continue;
+
+        for (std::size_t offset { 0 }; offset < 4; ++offset) {
+            auto vtx_idx { m_volume_mesh.tetrahedra[idx + offset]};
+            new_tetrahedra.push_back(old_to_new[vtx_idx]);
+        }
+    }
+
+    m_volume_mesh.vertices = new_vertices;
+    m_volume_mesh.tetrahedra = new_tetrahedra;
 }
 
 std::expected<void, std::string> IsosurfaceMesher::to_csv(const std::string& filename) {
