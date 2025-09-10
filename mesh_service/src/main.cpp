@@ -19,8 +19,11 @@ int main()
         std::cout << result.error() << std::endl;
         return 1;
     }
+
     result = isomesh.sign_volume_vertices();
-    isomesh.prune_volume_mesh();
-    result = isomesh.to_csv("output.csv");
+    result = isomesh.prune_volume_mesh();
+    result = isomesh.warp_volume_mesh();
+
+    result = isomesh.to_csv("warped_output.csv");
     return 0;
 }

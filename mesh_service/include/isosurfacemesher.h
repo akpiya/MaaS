@@ -4,6 +4,9 @@
 #include <tiny_obj_loader.h>
 #include <unordered_map>
 #include <tuple>
+#include <unordered_set>
+#include <optional>
+
 #include "mesher.h"
 #include "vertex.h"
 #include "constants.h"
@@ -27,35 +30,44 @@ struct VertexKeyHash {
     }
 };
 
-using VertexHashMap = std::unordered_map<std::tuple<int, int, int, Vertex::Color>, int, VertexKeyHash>;
 
 
 class IsosurfaceMesher : public Mesher {
 public:
     using Mesher::Mesher;
+    using VertexHashMap = std::unordered_map<std::tuple<int, int, int, Vertex::Color>, int, VertexKeyHash>;
+    using AdjacentVtxs  = std::unordered_map<int, std::unordered_set<int>>;
     
+    /// @brief Entrypoint to commence meshing
     std::expected<void, std::string> run();
 
     /// @brief  Parses obj file specified in MesherConfig generating a VolumeMesh and SurfaceMesh
-    /// @return bool whether parsing succeeded or failed.
     std::expected<void, std::string> obj_to_meshes();
 
-    /// @brief Adds sign to the vertices (whether a vertex is inside or outside the mesh) based on the surface mesh.
+    /// @brief Adds sign to the vertices (whether a vertex is inside or outside the mesh) based on the surface mesh
     std::expected<void, std::string> sign_volume_vertices();
 
-    void prune_volume_mesh();
+    /// @brief Remove all vertices and tetrahedra outside of the region of interest
+    std::expected<void, std::string> prune_volume_mesh();
+
+    /// @brief Warp violeted vertices to the zero surface.
+    std::expected<void, std::string> warp_volume_mesh();
+
+    /// @brief Create mapping between a vertex and all its neighbors
+    AdjacentVtxs create_adj_vtxs();
+
+    /// @brief Assuming the two vertices straddle the surface mesh, find the coordinates at which a line between them intersects the mesh
+    /// @return 3D coordinates of intersection, or empty optional if no intersection found
+    std::optional<ArrD<double>> find_intersection_between_vtxs(const Vertex& vtx_1, const Vertex& vtx_2);
+
     int count_ray_intersections(SurfaceMesh::Ray& ray);
     
     std::expected<void, std::string> generate_volume_mesh(const tinyobj::ObjReader& reader);
+
     std::expected<void, std::string> generate_surface_mesh(const tinyobj::ObjReader& reader);
 
 
     /// @brief 
-    /// @param idxs_coord 
-    /// @param coord 
-    /// @param vtx2idx 
-    /// @param dir 
-    /// @return Nothing on success and a string on error 
     std::expected<void, std::string> generate_tetrahedra_in_dir(
         ArrD<int> idxs_coord, 
         ArrD<double> coord,
