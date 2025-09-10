@@ -2,6 +2,7 @@
 #include "bvh/v2/default_builder.h"
 #include "bvh/v2/executor.h"
 #include "bvh/v2/stack.h"
+#include "bvh/v2/vec.h"
 #include "surfacemesh.h"
 
 #define TINYOBJLOADER_IMPLEMENTATION
@@ -55,7 +56,7 @@ namespace {
                 std::make_pair(min_array[2], len_array[2])};
     }
 
-    int get_or_insert_vertex_idx(ArrD<int> idx_coord, ArrD<double> coord, Vertex::Color color, VertexHashMap& vtxs2idxs, std::vector<Vertex>& vtxs) {
+    int get_or_insert_vertex_idx(ArrD<int> idx_coord, ArrD<double> coord, Vertex::Color color, IsosurfaceMesher::VertexHashMap& vtxs2idxs, std::vector<Vertex>& vtxs) {
         auto key { std::make_tuple(idx_coord[0], idx_coord[1], idx_coord[2], color) };
         auto [it, inserted] = vtxs2idxs.try_emplace(key, vtxs.size());
 
@@ -341,7 +342,7 @@ std::expected<void, std::string> IsosurfaceMesher::generate_tetrahedra_in_dir(
     return {};
 }
 
-void IsosurfaceMesher::prune_volume_mesh() {
+std::expected<void, std::string> IsosurfaceMesher::prune_volume_mesh() {
     std::vector<char> keep_idxs(m_volume_mesh.vertices.size(), 0);
     std::vector<Vertex> new_vertices{};
     std::vector<int> new_tetrahedra{};
@@ -394,6 +395,110 @@ void IsosurfaceMesher::prune_volume_mesh() {
 
     m_volume_mesh.vertices = new_vertices;
     m_volume_mesh.tetrahedra = new_tetrahedra;
+    return {};
+}
+
+std::expected<void, std::string> IsosurfaceMesher::warp_volume_mesh() {
+    auto adj_vtxs = create_adj_vtxs();
+    for (const auto& [vtx_idx, adj_set] : adj_vtxs) {
+        Vertex vtx_1 { m_volume_mesh.vertices[vtx_idx] };
+        ArrD<double> shortest_warp_point {};
+        double shortest_distance { std::numeric_limits<double>::max() };
+
+        for (const auto& adj_idx : adj_set) {
+            Vertex vtx_2 { m_volume_mesh.vertices[adj_idx] };
+            if (vtx_1.sign == vtx_2.sign || vtx_1.sign == Vertex::Sign::Zero || vtx_2.sign == Vertex::Sign::Zero)
+                continue;
+            // a cut point must exist between the two vertices
+            auto intersection_point { *find_intersection_between_vtxs(vtx_1, vtx_2) };
+            double intersection_distance {};
+            double point_distance {};
+            for (std::size_t i { 0 }; i < 3; ++i) {
+                intersection_distance += (vtx_1.coords[i] - intersection_point[i]) * (vtx_1.coords[i] - intersection_point[i]);
+                point_distance += (vtx_1.coords[i] - vtx_2.coords[i]) * (vtx_1.coords[i] - vtx_2.coords[i]);
+            }
+
+            double alpha{};
+            if (vtx_1.color == vtx_2.color)
+                alpha = m_config.alpha_short;
+            else
+                alpha = m_config.alpha_long;
+
+            if ((intersection_distance <= alpha * point_distance) && (intersection_distance < shortest_distance)) {
+                shortest_distance = intersection_distance;
+                shortest_warp_point = intersection_point;
+            }
+        }
+        if (!(shortest_distance == std::numeric_limits<double>::max())) {
+            m_volume_mesh.vertices[vtx_idx] = Vertex {
+                shortest_warp_point[0], shortest_warp_point[1], shortest_warp_point[2],
+                vtx_1.color, Vertex::Sign::Zero
+            };
+        }
+    }
+    return {};
+}
+
+std::optional<ArrD<double>> IsosurfaceMesher::find_intersection_between_vtxs(const Vertex& vtx_1, const Vertex& vtx_2) {
+    SurfaceMesh::Vec3 origin{vtx_1.coords[0], vtx_1.coords[1], vtx_1.coords[2]};
+    SurfaceMesh::Vec3 direction{vtx_2.coords[0] - vtx_1.coords[0], vtx_2.coords[1] - vtx_1.coords[1], vtx_2.coords[2] - vtx_1.coords[2]};
+    SurfaceMesh::Vec3 norm_direction{bvh::v2::normalize(direction)};
+
+    SurfaceMesh::Ray ray{origin, norm_direction};
+
+    double closest_distance = std::numeric_limits<double>::max();
+    ArrD<double> intersection_point {};
+    bool found_intersection = false;
+    bvh::v2::SmallStack<SurfaceMesh::Bvh::Index, 64> stack;
+    
+    m_surface_mesh.bvh.intersect<false, false>(
+        ray, m_surface_mesh.bvh.get_root().index, stack,
+        [&] (size_t first, size_t last) -> bool {
+            for (size_t i = first; i < last; ++i) {
+                if (auto hit = m_surface_mesh.precomputed_tris[i].intersect(ray)) {
+                    double distance = std::get<0>(*hit); // t parameter from intersection
+                    if (distance >= 0.0 && distance < closest_distance) {
+                        closest_distance = distance;
+                        found_intersection = true;
+
+                        auto tri {m_surface_mesh.precomputed_tris[i].convert_to_tri()};
+                        auto u { std::get<1>(*hit) };
+                        auto v { std::get<2>(*hit) };
+                        auto vec { u * tri.p0 + v * tri.p1 + (1 - u - v)* tri.p2 };
+                        intersection_point[0] = vec[0];
+                        intersection_point[1] = vec[1];
+                        intersection_point[2] = vec[2];
+                    }
+                }
+            }
+            return !found_intersection; // Continue searching until we find an intersection
+        }
+    );
+
+    if (found_intersection) {
+        return intersection_point;
+    }
+    
+    return std::nullopt;
+}
+
+IsosurfaceMesher::AdjacentVtxs IsosurfaceMesher::create_adj_vtxs() {
+    AdjacentVtxs adj_vtxs {};
+
+    for (std::size_t tetra_start { 0 }; tetra_start < m_volume_mesh.tetrahedra.size(); tetra_start += 4) {
+        for (std::size_t i { 0 }; i < 4; ++i) {
+            for (std::size_t j {i + 1}; j < 4; ++j) {
+                auto a_idx { m_volume_mesh.tetrahedra[tetra_start + i] };
+                auto b_idx { m_volume_mesh.tetrahedra[tetra_start + j] };
+
+                auto [it_a, inserted_a] = adj_vtxs.try_emplace(a_idx, std::unordered_set<int> {});
+                auto [it_b, inserted_b] = adj_vtxs.try_emplace(b_idx, std::unordered_set<int> {});
+                it_a->second.insert(b_idx);
+                it_b->second.insert(a_idx);
+            }
+        }
+    }
+    return adj_vtxs;
 }
 
 std::expected<void, std::string> IsosurfaceMesher::to_csv(const std::string& filename) {
