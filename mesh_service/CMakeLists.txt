@@ -31,7 +31,13 @@ FetchContent_Declare(
   GIT_TAG v1.15.3
 )
 
-FetchContent_MakeAvailable(bvh tinyobjloader spdlog googletest)
+FetchContent_Declare(
+    vtu11
+    GIT_REPOSITORY https://github.com/phmkopp/vtu11
+    GIT_TAG 8cf8568c9f8eee16d71f6aec8649a065054a4615
+)
+
+FetchContent_MakeAvailable(bvh tinyobjloader spdlog googletest vtu11)
 
 # Source files for mesh service
 set(MESH_SERVICE_SOURCES
@@ -52,7 +58,7 @@ target_include_directories(maas_mesh_service PRIVATE
     ${CMAKE_SOURCE_DIR}/common
 )
 target_compile_options(maas_mesh_service PRIVATE -Wall -Wextra -pedantic)
-target_link_libraries(maas_mesh_service PRIVATE bvh spdlog tinyobjloader)
+target_link_libraries(maas_mesh_service PRIVATE bvh spdlog tinyobjloader vtu11)
 
 # Testing executable
 add_executable(
@@ -67,4 +73,4 @@ target_include_directories(mesh_service_test PRIVATE
 
 target_compile_definitions(mesh_service_test PRIVATE UNIT_TEST)
 target_compile_options(mesh_service_test PRIVATE -Wall -Wextra -pedantic)
-target_link_libraries(mesh_service_test PRIVATE gtest_main spdlog tinyobjloader bvh)
+target_link_libraries(mesh_service_test PRIVATE gtest_main spdlog tinyobjloader bvh vtu11)

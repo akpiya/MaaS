@@ -1,10 +1,6 @@
 #include "isosurfacemesher.h"
-#include "bvh/v2/default_builder.h"
-#include "bvh/v2/executor.h"
-#include "bvh/v2/stack.h"
-#include "bvh/v2/vec.h"
-#include "surfacemesh.h"
 
+#
 #define TINYOBJLOADER_IMPLEMENTATION
 #include <tiny_obj_loader.h>
 #include <expected>
@@ -15,11 +11,19 @@
 #include <cmath>
 #include <utility>
 #include <cassert>
+#include <random>
 #include <spdlog/spdlog.h>
+#include <bvh/v2/default_builder.h>
+#include <bvh/v2/executor.h>
+#include <bvh/v2/stack.h>
+#include <bvh/v2/vec.h>
+#include <tuple>
 
 #include "vertex.h"
 #include "mesher.h"
 #include "constants.h"
+#include "surfacemesh.h"
+
 
 namespace {
     /// @brief Finds min value and number of grid points along each dimension
@@ -69,6 +73,14 @@ namespace {
         }
         return it->second;
     }
+
+    int count_greater_than(const Vertex& a, const Vertex& b) {
+        int count { 0 };
+        for (std::size_t i {0}; i < 3; ++i)
+            if (a.coords[i] > b.coords[i])
+                ++count;
+        return count;
+    }
 }
 
 #ifdef UNIT_TEST
@@ -88,6 +100,7 @@ std::expected<void, std::string> IsosurfaceMesher::run() {
 }
 
 std::expected<void, std::string> IsosurfaceMesher::obj_to_meshes() {
+    spdlog::info("start obj read");
     tinyobj::ObjReaderConfig reader_config {};
     reader_config.triangulate = true;
     reader_config.triangulation_method = "earcut";
@@ -106,23 +119,34 @@ std::expected<void, std::string> IsosurfaceMesher::obj_to_meshes() {
     if (!surface_gen_result.has_value()) {
         return std::unexpected("Error in Mesher::obj_to_meshes(): " + surface_gen_result.error());
     }
+    spdlog::info("finish obj read");
     
     return {};
 }
 
 std::expected<void, std::string> IsosurfaceMesher::sign_volume_vertices() {
+    std::mt19937 r_gen(0);
+    std::uniform_real_distribution<double> r_dist(-1.0, 1.0);
+
     for (auto& vertex : m_volume_mesh.vertices) {
         if (vertex.sign != Vertex::Sign::Zero) continue;
-        
-        SurfaceMesh::Ray ray {
-            SurfaceMesh::Vec3(vertex.coords[0], vertex.coords[1], vertex.coords[2]),
-            SurfaceMesh::Vec3(1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0),
-        };
-        
-        int intersection_count { count_ray_intersections(ray) };
-        
-        vertex.sign = (intersection_count % 2 == 1) ? 
-            Vertex::Sign::Positive : Vertex::Sign::Negative;
+        int pos_count { 0 };
+        int neg_count { 0 };
+        for (int i {0}; i < 3; ++i) {
+            SurfaceMesh::Vec3 dir { 
+                r_dist(r_gen),
+                r_dist(r_gen),
+                r_dist(r_gen)
+            };
+
+            SurfaceMesh::Ray ray {
+                SurfaceMesh::Vec3(vertex.coords[0], vertex.coords[1], vertex.coords[2]),
+                bvh::v2::normalize(dir),
+            };
+            int intersection_count { count_ray_intersections(ray) };
+            (intersection_count % 2 == 1) ? ++pos_count : ++neg_count;
+        }
+        vertex.sign = (pos_count > neg_count) ? Vertex::Sign::Positive : Vertex::Sign::Negative;
     }
 
     return {};
@@ -339,10 +363,12 @@ std::expected<void, std::string> IsosurfaceMesher::generate_tetrahedra_in_dir(
             { red_center_idx, other_red_idx, first_idx, second_idx }
         );
     }
+    
     return {};
 }
 
 std::expected<void, std::string> IsosurfaceMesher::prune_volume_mesh() {
+    spdlog::info("start pruning");
     std::vector<char> keep_idxs(m_volume_mesh.vertices.size(), 0);
     std::vector<Vertex> new_vertices{};
     std::vector<int> new_tetrahedra{};
@@ -395,11 +421,13 @@ std::expected<void, std::string> IsosurfaceMesher::prune_volume_mesh() {
 
     m_volume_mesh.vertices = new_vertices;
     m_volume_mesh.tetrahedra = new_tetrahedra;
+    spdlog::info("finish pruning");
     return {};
 }
 
 std::expected<void, std::string> IsosurfaceMesher::warp_volume_mesh() {
     auto adj_vtxs = create_adj_vtxs();
+
     for (const auto& [vtx_idx, adj_set] : adj_vtxs) {
         Vertex vtx_1 { m_volume_mesh.vertices[vtx_idx] };
         ArrD<double> shortest_warp_point {};
@@ -464,7 +492,7 @@ std::optional<ArrD<double>> IsosurfaceMesher::find_intersection_between_vtxs(con
                         auto tri {m_surface_mesh.precomputed_tris[i].convert_to_tri()};
                         auto u { std::get<1>(*hit) };
                         auto v { std::get<2>(*hit) };
-                        auto vec { u * tri.p0 + v * tri.p1 + (1 - u - v)* tri.p2 };
+                        auto vec { u * tri.p0 + v * tri.p1 + (1 - u - v) * tri.p2 };
                         intersection_point[0] = vec[0];
                         intersection_point[1] = vec[1];
                         intersection_point[2] = vec[2];
@@ -501,10 +529,179 @@ IsosurfaceMesher::AdjacentVtxs IsosurfaceMesher::create_adj_vtxs() {
     return adj_vtxs;
 }
 
+std::expected<void, std::string> IsosurfaceMesher::apply_stencil() {
+    spdlog::info("start apply_stencil()");
+    std::vector<int> final_tetrahedra {};
+
+    for (std::size_t tetra_idx { 0 }; tetra_idx < m_volume_mesh.tetrahedra.size(); tetra_idx += 4) {
+        std::array<int, 4> tetra_vtxs {
+            m_volume_mesh.tetrahedra[tetra_idx],
+            m_volume_mesh.tetrahedra[tetra_idx + 1],
+            m_volume_mesh.tetrahedra[tetra_idx + 2],
+            m_volume_mesh.tetrahedra[tetra_idx + 3]
+        };
+
+        auto& vertices { m_volume_mesh.vertices };
+
+        // transform the tetrahedron indices to common ordering--zero, positive, negative
+        std::sort(tetra_vtxs.begin(), tetra_vtxs.end(), [&](const int& idx_1, const int& idx_2) {
+            return vertices[idx_1].sign < vertices[idx_2].sign;
+        });
+
+        // signatures dictate which tetrahedron mesh-filling to use
+        // (zeros, positives, negatives)
+        std::tuple<int, int, int> signature {};
+        for (std::size_t i { 0 }; i < 4; ++i) {
+            switch (vertices[tetra_vtxs[i]].sign) {
+                case Vertex::Sign::Zero:
+                    ++std::get<0>(signature);
+                    break;
+                case Vertex::Sign::Positive:
+                    ++std::get<1>(signature);
+                    break;
+                case Vertex::Sign::Negative:
+                    ++std::get<2>(signature);
+                    break;
+            }
+        }
+
+        // do-nothing signatures
+        if (signature == std::make_tuple(0, 4, 0)
+         || signature == std::make_tuple(1, 3, 0)
+         || signature == std::make_tuple(2, 2, 0)
+         || signature == std::make_tuple(3, 1, 0)
+        ) {}
+        
+        // signatures that remain a single tetrahedron
+        else if (
+            signature == std::make_tuple(2, 1, 1)
+         || signature == std::make_tuple(1, 1, 2)
+         || signature == std::make_tuple(0, 1, 3)
+        ) {
+            // std::size_t pos_idx {};
+            // for (std::size_t i { 0 }; i < 4; ++i)
+            //     if (vertices[tetra_vtxs[i]].sign == Vertex::Sign::Positive)
+            //         pos_idx = i;
+
+            // Vertex vtx_a { vertices[tetra_vtxs[pos_idx]] };        
+            // for (std::size_t i { 0 }; i < 4; ++i) {
+            //     Vertex vtx_b { vertices[tetra_vtxs[i]] };
+            //     if (vtx_b.sign != Vertex::Sign::Negative)
+            //         continue;
+            //     auto intersection_point = *find_intersection_between_vtxs(vtx_a, vtx_b);
+            //     tetra_vtxs[i] = vertices.size();
+            //     vertices.emplace_back(
+            //         intersection_point[0], intersection_point[1], intersection_point[2],
+            //         vtx_a.color,
+            //         Vertex::Sign::Zero
+            //     );
+            // }
+        }
+
+        // requires new tetrahedra
+        else if (signature == std::make_tuple(1, 2, 1)) {
+            // Vertex& v1 = vertices[tetra_vtxs[1]];
+            // Vertex& v2 = vertices[tetra_vtxs[2]];
+            // Vertex& v3 = vertices[tetra_vtxs[3]];
+
+            // std::array<double, 3> p1 { *find_intersection_between_vtxs(v1, v3) };
+            // std::array<double, 3> p2 { *find_intersection_between_vtxs(v2, v3) };
+            
+            // Vertex::Color p1_color { (v1.color == v3.color) ? Vertex::Color::Black : Vertex::Color::Red };
+            // Vertex::Color p2_color { (v2.color == v3.color) ? Vertex::Color::Black : Vertex::Color::Red };
+
+            // std::array<Vertex, 4> quad_vtxs {
+            //     Vertex(p1[0], p1[1], p1[2], p1_color, Vertex::Sign::Zero),
+            //     Vertex(v1.coords[0], v1.coords[1], v1.coords[2], v1.color, v1.sign),
+            //     Vertex(v2.coords[0], v2.coords[1], v2.coords[2], v2.color, v2.sign),
+            //     Vertex(p2[0], p2[1], p2[2], p2_color, Vertex::Sign::Zero)
+            // };
+            
+            // std::tuple<int, int> quad_diagonal = split_quadrilateral_face(quad_vtxs);
+
+            // int p1_idx = m_volume_mesh.vertices.size();
+            // m_volume_mesh.vertices.emplace_back(p1[0], p1[1], p1[2], p1_color, Vertex::Sign::Zero);
+
+            // int p2_idx = m_volume_mesh.vertices.size();
+            // m_volume_mesh.vertices.emplace_back(p2[0], p2[1], p2[2], p2_color, Vertex::Sign::Zero);
+
+            // // tetra_vtxs added at the end of this iteration
+            // tetra_vtxs[3] = (std::get<0>(quad_diagonal) == 1) ? p1_idx : p2_idx;
+
+            // // add another tetrahedron as well
+            // for (int i: {tetra_vtxs[0], tetra_vtxs[std::get<1>(quad_diagonal)], p1_idx, p2_idx}) {
+            //     final_tetrahedra.push_back(i);
+            // }
+       }
+        // requires new tetrahedra
+        else if (signature == std::make_tuple(0, 2, 2)) {
+
+        }
+        // requires new tetrahedra
+        else if (signature == std::make_tuple(0, 3, 1)) {
+
+        }
+        // ignore tetrahedron if signature invalid
+        else {
+            continue;
+        }
+
+        for (std::size_t i { 0 }; i < 4; ++i) {
+            final_tetrahedra.push_back(tetra_vtxs[i]);
+        }
+    }
+
+    m_volume_mesh.tetrahedra = final_tetrahedra;
+    spdlog::info("finish apply_stencil()");
+    return {};
+}
+
+
+std::tuple<int, int> IsosurfaceMesher::split_quadrilateral_face(const std::array<Vertex, 4>& quad_vtxs) {
+    // assume quadrilateral comes in form [zero_vtx, pos_vtx, pos_vtx, zero_vtx] in some counter/counterclockwise order
+    //                                    [d, a, b, c]
+    assert(
+        quad_vtxs[0].sign == Vertex::Sign::Zero
+        && quad_vtxs[1].sign == Vertex::Sign::Positive
+        && quad_vtxs[2].sign == Vertex::Sign::Positive
+        && quad_vtxs[3].sign == Vertex::Sign::Zero
+    );
+
+    // if the quadrilateral has a whole black edge
+    if (quad_vtxs[1].color == quad_vtxs[2].color) {
+        int count_greater_coords = count_greater_than(quad_vtxs[1], quad_vtxs[3]);  
+        if (quad_vtxs[1].color == Vertex::Color::Black && count_greater_coords % 2 == 1) {
+            return std::make_tuple(1, 3);
+        } 
+        else if (quad_vtxs[1].color == Vertex::Color::Black && count_greater_coords % 2 == 0) {
+            return std::make_tuple(0, 2);
+        }
+        else if (quad_vtxs[1].color == Vertex::Color::Red && count_greater_coords % 2 == 1) {
+            return std::make_tuple(0, 2);
+        }
+        else {
+            return std::make_tuple(1, 3);
+        }
+    }
+    // otherwise quadrilateral has a truncated black edge
+    else {
+        if (quad_vtxs[0].color == Vertex::Color::Black) {
+            return std::make_tuple(0, 2);
+        } else {
+            return std::make_tuple(1, 3);
+        }
+    }
+}
+
+
 std::expected<void, std::string> IsosurfaceMesher::to_csv(const std::string& filename) {
     return m_volume_mesh.to_csv(filename);
 }
 
 std::expected<void, std::string> IsosurfaceMesher::to_obj(const std::string& filename) {
     return m_volume_mesh.to_obj(filename);
+}
+
+std::expected<void, std::string> IsosurfaceMesher::to_vtu(const std::string& filename, const std::string& format){
+    return m_volume_mesh.to_vtu(filename, format);
 }

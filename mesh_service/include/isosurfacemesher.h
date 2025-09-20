@@ -38,7 +38,7 @@ public:
     using VertexHashMap = std::unordered_map<std::tuple<int, int, int, Vertex::Color>, int, VertexKeyHash>;
     using AdjacentVtxs  = std::unordered_map<int, std::unordered_set<int>>;
     
-    /// @brief Entrypoint to commence meshing
+    /// @brief Entrypoint to begin the meshing process
     std::expected<void, std::string> run();
 
     /// @brief  Parses obj file specified in MesherConfig generating a VolumeMesh and SurfaceMesh
@@ -60,12 +60,22 @@ public:
     /// @return 3D coordinates of intersection, or empty optional if no intersection found
     std::optional<ArrD<double>> find_intersection_between_vtxs(const Vertex& vtx_1, const Vertex& vtx_2);
 
+    /// @brief Converts the uniform mesh appropriately sized tetrahedra
+    std::expected<void, std::string> apply_stencil();
+
+    /// @brief Given 4 vertices representing a quadrilateral face, find the diagonal that splits it according to Labelle and Shewchuk 2007
+    /// @param quad_vtxs Array of 4 vertices in counter-clockwise order defining the quadrilateral face
+    /// @return Indexes into input array indicating a slice between those two vertices
+    std::tuple<int, int> split_quadrilateral_face(const std::array<Vertex, 4>& quad_vtxs);
+
+    /// @brief Counts the number of times a ray intersections with the surface mesh
     int count_ray_intersections(SurfaceMesh::Ray& ray);
     
+    /// @brief Called by obj_to_meshes to convert the input obj to a uniform volume mesh
     std::expected<void, std::string> generate_volume_mesh(const tinyobj::ObjReader& reader);
 
+    /// @brief Called by obj_to_meshes converting the input obj to a surface mesh
     std::expected<void, std::string> generate_surface_mesh(const tinyobj::ObjReader& reader);
-
 
     /// @brief 
     std::expected<void, std::string> generate_tetrahedra_in_dir(
@@ -75,8 +85,14 @@ public:
         int dir    
     );
 
+    /// @brief Output volume mesh to a .csv
     std::expected<void, std::string> to_csv(const std::string& filename);
+
+    /// @brief Output volume mesh to a .obj
     std::expected<void, std::string> to_obj(const std::string& filename);
+
+    /// @brief Output volume mesh to a .vtu
+    std::expected<void, std::string> to_vtu(const std::string& filename, const std::string& format);
 
 private:
     VolumeMesh   m_volume_mesh {};
