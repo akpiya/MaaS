@@ -159,9 +159,8 @@ int IsosurfaceMesher::count_ray_intersections(SurfaceMesh::Ray& ray) {
     m_surface_mesh.bvh.intersect<false, false>(
         ray, m_surface_mesh.bvh.get_root().index, stack,
         [&] (size_t first, size_t last) -> bool {
-                for (size_t i = first; i < last; ++i) {
-                size_t j = i;
-                if (auto hit = m_surface_mesh.precomputed_tris[j].intersect(ray)) {
+            for (size_t i = first; i < last; ++i) {
+                if (auto hit = m_surface_mesh.precomputed_tris[i].intersect(ray)) {
                     ++intersection_count;
                 }
             }
@@ -492,7 +491,7 @@ std::optional<ArrD<double>> IsosurfaceMesher::find_intersection_between_vtxs(con
                         auto tri {m_surface_mesh.precomputed_tris[i].convert_to_tri()};
                         auto u { std::get<1>(*hit) };
                         auto v { std::get<2>(*hit) };
-                        auto vec { u * tri.p0 + v * tri.p1 + (1 - u - v) * tri.p2 };
+                        auto vec { (1 - u - v) * tri.p0 + u * tri.p1 + v * tri.p2 };
                         intersection_point[0] = vec[0];
                         intersection_point[1] = vec[1];
                         intersection_point[2] = vec[2];
@@ -639,6 +638,10 @@ std::expected<void, std::string> IsosurfaceMesher::apply_stencil() {
         }
         // requires new tetrahedra
         else if (signature == std::make_tuple(0, 3, 1)) {
+
+        }
+        // keep vertices with 4 zeros
+        else if (signature == std::make_tuple(4, 0, 0)) {
 
         }
         // ignore tetrahedron if signature invalid
