@@ -18,6 +18,7 @@
 #include <bvh/v2/stack.h>
 #include <bvh/v2/vec.h>
 #include <tuple>
+#include <iostream>
 
 #include "vertex.h"
 #include "mesher.h"
@@ -156,10 +157,10 @@ int IsosurfaceMesher::count_ray_intersections(SurfaceMesh::Ray& ray) {
     int intersection_count = 0;
     bvh::v2::SmallStack<SurfaceMesh::Bvh::Index, 64> stack;
     
-    m_surface_mesh.bvh.intersect<false, false>(
+    m_surface_mesh.bvh.intersect<false, true>(
         ray, m_surface_mesh.bvh.get_root().index, stack,
         [&] (size_t first, size_t last) -> bool {
-            for (size_t i = first; i < last; ++i) {
+            for (size_t i { first }; i < last; ++i) {
                 if (auto hit = m_surface_mesh.precomputed_tris[i].intersect(ray)) {
                     ++intersection_count;
                 }
@@ -436,8 +437,9 @@ std::expected<void, std::string> IsosurfaceMesher::warp_volume_mesh() {
             Vertex vtx_2 { m_volume_mesh.vertices[adj_idx] };
             if (vtx_1.sign == vtx_2.sign || vtx_1.sign == Vertex::Sign::Zero || vtx_2.sign == Vertex::Sign::Zero)
                 continue;
+
             // a cut point must exist between the two vertices
-            auto intersection_point { *find_intersection_between_vtxs(vtx_1, vtx_2) };
+            auto intersection_point { find_intersection_between_vtxs(vtx_1, vtx_2).value() };
             double intersection_distance {};
             double point_distance {};
             for (std::size_t i { 0 }; i < 3; ++i) {
@@ -478,7 +480,7 @@ std::optional<ArrD<double>> IsosurfaceMesher::find_intersection_between_vtxs(con
     bool found_intersection = false;
     bvh::v2::SmallStack<SurfaceMesh::Bvh::Index, 64> stack;
     
-    m_surface_mesh.bvh.intersect<false, false>(
+    m_surface_mesh.bvh.intersect<false, true>(
         ray, m_surface_mesh.bvh.get_root().index, stack,
         [&] (size_t first, size_t last) -> bool {
             for (size_t i = first; i < last; ++i) {
@@ -577,77 +579,77 @@ std::expected<void, std::string> IsosurfaceMesher::apply_stencil() {
          || signature == std::make_tuple(1, 1, 2)
          || signature == std::make_tuple(0, 1, 3)
         ) {
-            // std::size_t pos_idx {};
-            // for (std::size_t i { 0 }; i < 4; ++i)
-            //     if (vertices[tetra_vtxs[i]].sign == Vertex::Sign::Positive)
-            //         pos_idx = i;
+            std::size_t pos_idx {};
+            for (std::size_t i { 0 }; i < 4; ++i)
+                if (vertices[tetra_vtxs[i]].sign == Vertex::Sign::Positive)
+                    pos_idx = i;
 
-            // Vertex vtx_a { vertices[tetra_vtxs[pos_idx]] };        
-            // for (std::size_t i { 0 }; i < 4; ++i) {
-            //     Vertex vtx_b { vertices[tetra_vtxs[i]] };
-            //     if (vtx_b.sign != Vertex::Sign::Negative)
-            //         continue;
-            //     auto intersection_point = *find_intersection_between_vtxs(vtx_a, vtx_b);
-            //     tetra_vtxs[i] = vertices.size();
-            //     vertices.emplace_back(
-            //         intersection_point[0], intersection_point[1], intersection_point[2],
-            //         vtx_a.color,
-            //         Vertex::Sign::Zero
-            //     );
-            // }
+            Vertex vtx_a { vertices[tetra_vtxs[pos_idx]] };        
+            for (std::size_t i { 0 }; i < 4; ++i) {
+                Vertex vtx_b { vertices[tetra_vtxs[i]] };
+                if (vtx_b.sign != Vertex::Sign::Negative)
+                    continue;
+                auto intersection_point = find_intersection_between_vtxs(vtx_a, vtx_b).value();
+                tetra_vtxs[i] = vertices.size();
+                vertices.emplace_back(
+                    intersection_point[0], intersection_point[1], intersection_point[2],
+                    vtx_a.color,
+                    Vertex::Sign::Zero
+                );
+            }
         }
 
         // requires new tetrahedra
         else if (signature == std::make_tuple(1, 2, 1)) {
-            // Vertex& v1 = vertices[tetra_vtxs[1]];
-            // Vertex& v2 = vertices[tetra_vtxs[2]];
-            // Vertex& v3 = vertices[tetra_vtxs[3]];
+            spdlog::info("1");
+            Vertex& v1 = vertices[tetra_vtxs[1]];
+            Vertex& v2 = vertices[tetra_vtxs[2]];
+            Vertex& v3 = vertices[tetra_vtxs[3]];
 
-            // std::array<double, 3> p1 { *find_intersection_between_vtxs(v1, v3) };
-            // std::array<double, 3> p2 { *find_intersection_between_vtxs(v2, v3) };
+            std::array<double, 3> p1 { find_intersection_between_vtxs(v1, v3).value() };
+            std::array<double, 3> p2 { find_intersection_between_vtxs(v2, v3).value() };
             
-            // Vertex::Color p1_color { (v1.color == v3.color) ? Vertex::Color::Black : Vertex::Color::Red };
-            // Vertex::Color p2_color { (v2.color == v3.color) ? Vertex::Color::Black : Vertex::Color::Red };
+            Vertex::Color p1_color { (v1.color == v3.color) ? Vertex::Color::Black : Vertex::Color::Red };
+            Vertex::Color p2_color { (v2.color == v3.color) ? Vertex::Color::Black : Vertex::Color::Red };
 
-            // std::array<Vertex, 4> quad_vtxs {
-            //     Vertex(p1[0], p1[1], p1[2], p1_color, Vertex::Sign::Zero),
-            //     Vertex(v1.coords[0], v1.coords[1], v1.coords[2], v1.color, v1.sign),
-            //     Vertex(v2.coords[0], v2.coords[1], v2.coords[2], v2.color, v2.sign),
-            //     Vertex(p2[0], p2[1], p2[2], p2_color, Vertex::Sign::Zero)
-            // };
+            std::array<Vertex, 4> quad_vtxs {
+                Vertex(p1[0], p1[1], p1[2], p1_color, Vertex::Sign::Zero),
+                Vertex(v1.coords[0], v1.coords[1], v1.coords[2], v1.color, v1.sign),
+                Vertex(v2.coords[0], v2.coords[1], v2.coords[2], v2.color, v2.sign),
+                Vertex(p2[0], p2[1], p2[2], p2_color, Vertex::Sign::Zero)
+            };
             
-            // std::tuple<int, int> quad_diagonal = split_quadrilateral_face(quad_vtxs);
+            std::tuple<int, int> quad_diagonal = split_quadrilateral_face(quad_vtxs);
 
-            // int p1_idx = m_volume_mesh.vertices.size();
-            // m_volume_mesh.vertices.emplace_back(p1[0], p1[1], p1[2], p1_color, Vertex::Sign::Zero);
+            int p1_idx = m_volume_mesh.vertices.size();
+            m_volume_mesh.vertices.emplace_back(p1[0], p1[1], p1[2], p1_color, Vertex::Sign::Zero);
 
-            // int p2_idx = m_volume_mesh.vertices.size();
-            // m_volume_mesh.vertices.emplace_back(p2[0], p2[1], p2[2], p2_color, Vertex::Sign::Zero);
+            int p2_idx = m_volume_mesh.vertices.size();
+            m_volume_mesh.vertices.emplace_back(p2[0], p2[1], p2[2], p2_color, Vertex::Sign::Zero);
 
-            // // tetra_vtxs added at the end of this iteration
-            // tetra_vtxs[3] = (std::get<0>(quad_diagonal) == 1) ? p1_idx : p2_idx;
+            // tetra_vtxs added at the end of this iteration
+            tetra_vtxs[3] = (std::get<0>(quad_diagonal) == 1) ? p1_idx : p2_idx;
 
-            // // add another tetrahedron as well
-            // for (int i: {tetra_vtxs[0], tetra_vtxs[std::get<1>(quad_diagonal)], p1_idx, p2_idx}) {
-            //     final_tetrahedra.push_back(i);
-            // }
+            // add another tetrahedron as well
+            for (int i: {tetra_vtxs[0], tetra_vtxs[std::get<1>(quad_diagonal)], p1_idx, p2_idx}) {
+                final_tetrahedra.push_back(i);
+            }
        }
         // requires new tetrahedra
         else if (signature == std::make_tuple(0, 2, 2)) {
-
+            spdlog::info("2");
         }
         // requires new tetrahedra
         else if (signature == std::make_tuple(0, 3, 1)) {
-
+            spdlog::info("3");
         }
         // keep vertices with 4 zeros
         else if (signature == std::make_tuple(4, 0, 0)) {
-
         }
-        // ignore tetrahedron if signature invalid
-        else {
-            continue;
-        }
+        // // ignore tetrahedron if signature invalid
+        // else {
+        //     continue;
+        // }
 
         for (std::size_t i { 0 }; i < 4; ++i) {
             final_tetrahedra.push_back(tetra_vtxs[i]);

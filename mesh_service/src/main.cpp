@@ -9,9 +9,9 @@
 int main()
 {
     MesherConfig config {};
-    config.input_filename = "/Users/akash/Documents/Projects/MaaS/mesh_service/tests/data/cow.obj";
+    config.input_filename = "/Users/akash/Documents/Projects/MaaS/mesh_service/tests/data/homer.obj";
     config.border = 0;
-    config.grid_length = 0.2;
+    config.grid_length = 0.01;
 
     IsosurfaceMesher isomesh { config };    
     auto result = isomesh.obj_to_meshes();
@@ -24,7 +24,7 @@ int main()
     result = isomesh.prune_volume_mesh();
     result = isomesh.warp_volume_mesh();
     result = isomesh.apply_stencil();
-    result = isomesh.prune_volume_mesh();
+    // result = isomesh.prune_volume_mesh();
 
     result = isomesh.to_vtu("output.vtu", "RawBinaryCompressed");
     return 0;
