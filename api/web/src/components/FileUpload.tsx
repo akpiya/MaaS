@@ -49,6 +49,7 @@ const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect }) => {
     setIsDragOver(false);
   }, []);
 
+
   return (
     <div className="upload-container">
       <div
@@ -79,6 +80,7 @@ const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect }) => {
           <h3>Selected File:</h3>
           <p><strong>Name:</strong> {selectedFile.name}</p>
           <p><strong>Size:</strong> {(selectedFile.size / 1024 / 1024).toFixed(2)} MB</p>
+          <p style={{ color: '#666', fontStyle: 'italic' }}>File loaded! Use the "Upload to Service" button below to upload.</p>
         </div>
       )}
     </div>
