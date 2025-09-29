@@ -5,15 +5,18 @@ import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUti
 
 interface MeshViewerProps {
   file: File | null;
+  onUpload?: (file: File) => void;
 }
 
-const MeshViewer: React.FC<MeshViewerProps> = ({ file }) => {
+const MeshViewer: React.FC<MeshViewerProps> = ({ file, onUpload }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const meshRef = useRef<THREE.Object3D | null>(null);
   const lastFileRef = useRef<string | null>(null);
+  const [isMeshLoaded, setIsMeshLoaded] = React.useState(false);
+  
 
   useEffect(() => {
     if (!mountRef.current) return;
@@ -129,6 +132,7 @@ const MeshViewer: React.FC<MeshViewerProps> = ({ file }) => {
       return;
     }
     lastFileRef.current = fileKey;
+    setIsMeshLoaded(false); // Reset loaded state for new file
     
     // Clear ALL mesh objects from scene (keep lights)
     const objectsToRemove: THREE.Object3D[] = [];
@@ -212,6 +216,7 @@ const MeshViewer: React.FC<MeshViewerProps> = ({ file }) => {
 
         sceneRef.current.add(singleMesh);
         meshRef.current = singleMesh;
+        setIsMeshLoaded(true);
 
         // Set consistent camera position (since all meshes are now size 2)
         if (cameraRef.current) {
@@ -228,6 +233,12 @@ const MeshViewer: React.FC<MeshViewerProps> = ({ file }) => {
     reader.readAsText(file);
   }, [file]);
 
+  const handleUpload = () => {
+    if (file && onUpload) {
+      onUpload(file);
+    }
+  };
+
   return (
     <div className="mesh-viewer">
       <div 
@@ -242,6 +253,24 @@ const MeshViewer: React.FC<MeshViewerProps> = ({ file }) => {
           margin: '0'
         }} 
       />
+      {isMeshLoaded && onUpload && (
+        <div style={{ marginTop: '10px', textAlign: 'center' }}>
+          <button 
+            onClick={handleUpload}
+            style={{
+              backgroundColor: '#007bff',
+              color: 'white',
+              border: 'none',
+              padding: '10px 20px',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              fontSize: '16px'
+            }}
+          >
+            Upload to Service
+          </button>
+        </div>
+      )}
     </div>
   );
 };
