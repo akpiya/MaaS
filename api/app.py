@@ -38,6 +38,11 @@ def query_status_table(key: str):
     return response.get("Item")
 
 
+@app.get("/health")
+async def health():
+    return {"status": "ok", "message": "API is running"}
+
+
 @app.get("/", response_class=HTMLResponse)
 async def serve_html():
     index_path = WEB_BUILD_PATH / "index.html"
@@ -131,7 +136,10 @@ async def get_job_status(object_id: str):
     logging.info(f"/get-job-status query successful")
     if not item:
         return {"status" : "unavailable"}
-    return {"status": item.get("status", "unavailable")}
+    # Extract the actual string value from DynamoDB's {"S": "value"} format
+    status_obj = item.get("status", {})
+    status_value = status_obj.get("S", "unavailable") if isinstance(status_obj, dict) else "unavailable"
+    return {"status": status_value}
 
 
 @app.get("/download/{object_id}")

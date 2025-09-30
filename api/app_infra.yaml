@@ -133,7 +133,7 @@ Resources:
     Type: AWS::ApiGatewayV2::Stage
     Properties:
       ApiId: !Ref MaaSAPIGateway
-      StageName: prod
+      StageName: $default
       AutoDeploy: true
       DefaultRouteSettings:
         ThrottlingBurstLimit: 100
@@ -148,7 +148,7 @@ Resources:
       FunctionName: !Ref APILambdaFunction
       Action: lambda:InvokeFunction
       Principal: apigateway.amazonaws.com
-      SourceArn: !Sub '${MaaSAPIGateway}/*/*'
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${MaaSAPIGateway}/*/*'
 
   # ======================
   # IAM Role for API Lambda
