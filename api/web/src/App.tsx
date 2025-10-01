@@ -29,7 +29,7 @@ function App() {
     try {
       // 1) Ask backend for presigned URL
       setUploadMessage('Getting upload URL...');
-      const presignRes = await fetch('/generate-upload-url', {
+      const presignRes = await fetch('/api/uploads/presigned-url', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });
@@ -104,7 +104,7 @@ function App() {
 
       // 3) Submit a job to the backend
       setUploadMessage('Submitting job...');
-      const jobRes = await fetch('/submit-job', {
+      const jobRes = await fetch('/api/jobs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ object_id: object_id })
@@ -131,7 +131,7 @@ function App() {
     let isCancelled = false;
     const interval = setInterval(async () => {
       try {
-        const res = await fetch(`/get-job-status/${jobId}`);
+        const res = await fetch(`/api/jobs/${jobId}/status`);
         if (!res.ok) return;
         const data = await res.json();
         if (!isCancelled) setJobStatus(data.status || 'unknown');

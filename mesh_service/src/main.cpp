@@ -6,6 +6,7 @@
 #include "isosurfacemesher.h"
 #include "mesher.h"
 
+// main() is purely for testing purposes
 int main()
 {
     MesherConfig config {};

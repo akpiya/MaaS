@@ -26,9 +26,9 @@ FetchContent_Declare(
 )
 
 FetchContent_Declare(
-  spdlog
-  GIT_REPOSITORY https://github.com/gabime/spdlog.git
-  GIT_TAG v1.15.3
+    spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog.git
+    GIT_TAG v1.15.3
 )
 
 FetchContent_Declare(
@@ -37,7 +37,17 @@ FetchContent_Declare(
     GIT_TAG 8cf8568c9f8eee16d71f6aec8649a065054a4615
 )
 
-FetchContent_MakeAvailable(bvh tinyobjloader spdlog googletest vtu11)
+# Find AWS SDK (system-installed via Homebrew)
+find_package(AWSSDK REQUIRED COMPONENTS s3 sqs dynamodb core)
+
+# AWS Lambda C++ Runtime
+FetchContent_Declare(
+    aws-lambda-runtime
+    GIT_REPOSITORY https://github.com/awslabs/aws-lambda-cpp.git
+    GIT_TAG d89a26aa818cf4c61fa442287e2ed548ae63c42f
+)
+
+FetchContent_MakeAvailable(bvh tinyobjloader spdlog googletest vtu11 aws-lambda-runtime)
 
 # Source files for mesh service
 set(MESH_SERVICE_SOURCES
@@ -57,8 +67,48 @@ target_include_directories(maas_mesh_service PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/common
 )
+
 target_compile_options(maas_mesh_service PRIVATE -Wall -Wextra -pedantic)
-target_link_libraries(maas_mesh_service PRIVATE bvh spdlog tinyobjloader vtu11)
+
+target_link_libraries(maas_mesh_service PRIVATE
+    bvh
+    spdlog
+    tinyobjloader
+    vtu11
+    aws-cpp-sdk-core
+    aws-cpp-sdk-s3
+    aws-cpp-sdk-sqs
+    aws-cpp-sdk-dynamodb
+)
+
+# Lambda function executable
+add_executable(maas_lambda_function
+    src/aws/lambda_handler.cpp
+    ${MESH_SERVICE_SOURCES}
+)
+
+target_include_directories(maas_lambda_function PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/common
+)
+
+target_compile_options(maas_lambda_function PRIVATE -Wall -Wextra -pedantic)
+
+target_link_libraries(maas_lambda_function PRIVATE
+    aws-lambda-runtime
+    aws-cpp-sdk-core
+    aws-cpp-sdk-s3
+    aws-cpp-sdk-sqs
+    aws-cpp-sdk-dynamodb
+    bvh
+    spdlog
+    tinyobjloader
+    vtu11
+)
+
+# Package Lambda function
+# TODO: Re-enable once aws-lambda-runtime packaging is working
+# aws_lambda_package_target(maas_lambda_function)
 
 # Testing executable
 add_executable(
@@ -73,4 +123,10 @@ target_include_directories(mesh_service_test PRIVATE
 
 target_compile_definitions(mesh_service_test PRIVATE UNIT_TEST)
 target_compile_options(mesh_service_test PRIVATE -Wall -Wextra -pedantic)
-target_link_libraries(mesh_service_test PRIVATE gtest_main spdlog tinyobjloader bvh vtu11)
+target_link_libraries(mesh_service_test PRIVATE 
+    gtest_main 
+    spdlog 
+    tinyobjloader 
+    bvh
+    vtu11
+)

@@ -38,7 +38,7 @@ def query_status_table(key: str):
     return response.get("Item")
 
 
-@app.get("/health")
+@app.get("/api/health")
 async def health():
     return {"status": "ok", "message": "API is running"}
 
@@ -71,7 +71,7 @@ async def serve_js(path: str):
     return FileResponse(js_path, media_type="application/javascript")
 
 
-@app.post("/generate-upload-url")
+@app.post("/api/uploads/presigned-url")
 async def generate_presigned_post():
     id = str(uuid.uuid4())
     object_key = f"uploads/{id}"
@@ -94,7 +94,7 @@ async def generate_presigned_post():
         raise HTTPException(status_code=500, detail=f"Failed to generate URL: {e}")
 
 
-@app.post("/submit-job")
+@app.post("/api/jobs")
 async def submit_job(request: SubmitJobRequest):
     try:
         object_id = request.object_id
@@ -130,10 +130,10 @@ async def submit_job(request: SubmitJobRequest):
         raise HTTPException(status_code=500, detail=f"Failed to submit job: {e}")
 
 
-@app.get("/get-job-status/{object_id}")
-async def get_job_status(object_id: str):
-    item = query_status_table(object_id)
-    logging.info(f"/get-job-status query successful")
+@app.get("/api/jobs/{job_id}/status")
+async def get_job_status(job_id: str):
+    item = query_status_table(job_id)
+    logging.info(f"/api/jobs/{job_id}/status query successful")
     if not item:
         return {"status" : "unavailable"}
     # Extract the actual string value from DynamoDB's {"S": "value"} format
@@ -142,9 +142,9 @@ async def get_job_status(object_id: str):
     return {"status": status_value}
 
 
-@app.get("/download/{object_id}")
-async def get_download_url(object_id: str):
-    download_key = f"download/{object_id}"
+@app.get("/api/jobs/{job_id}/download")
+async def get_download_url(job_id: str):
+    download_key = f"download/{job_id}"
     url = s3_client.generate_presigned_url(
         "get_object",
         Params={"Bucket": MAAS_BUCKET_NAME, "Key": download_key}
