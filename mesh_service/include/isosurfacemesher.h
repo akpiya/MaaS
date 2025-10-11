@@ -86,13 +86,13 @@ public:
     );
 
     /// @brief Output volume mesh to a .csv
-    std::expected<void, std::string> to_csv(const std::string& filename);
+    std::expected<void, std::string> to_csv();
 
     /// @brief Output volume mesh to a .obj
-    std::expected<void, std::string> to_obj(const std::string& filename);
+    std::expected<void, std::string> to_obj();
 
     /// @brief Output volume mesh to a .vtu
-    std::expected<void, std::string> to_vtu(const std::string& filename, const std::string& format);
+    std::expected<void, std::string> to_vtu();
 
 private:
     VolumeMesh   m_volume_mesh {};

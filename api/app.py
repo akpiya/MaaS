@@ -106,7 +106,7 @@ async def submit_job(request: SubmitJobRequest):
 
         response = sqs_client.send_message(
             QueueUrl=QUEUE_URL,
-            MessageBody=json.dumps({"object_id": object_id})
+            MessageBody=f"{object_id}"
         )
 
         if response.get("ResponseMetadata", {}).get("HTTPStatusCode") != 200:

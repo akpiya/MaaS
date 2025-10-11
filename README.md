@@ -19,11 +19,15 @@ MaaS transforms input surface meshes (OBJ files) into volumetric tetrahedral mes
 ```
 
 ## Components
+
 /api - FastAPI with AWS Lambda integration for cloud deployment
-/mesh_service - Core C++ mesh processing engine with:
+
+/mesh_service - Core C++ mesh processing engine with
+
 /web - TypeScript frontend for file upload, viewing, and job management
 
 ## Features
+
 - Surface-to-Volume Conversion: Converts OBJ surface meshes to tetrahedral volume meshes
 - Isosurface Generation: Creates intermediate surface representations for robust processing
 - Mesh Optimization: Pruning and warping algorithms for quality improvement
@@ -72,18 +76,6 @@ Output VTU files contain:
 - Tetrahedral elements with connectivity information
 - Node coordinates in 3D space
 - Element quality metrics
-
-Testing
-```bash
-cd build
-ctest --output-on-failure
-```
-Cloud Deployment
-The project includes AWS CloudFormation templates for serverless deployment:
-```bash
-cd api
-./build_and_upload.sh
-```
 
 ## Author
 Akash Piya

@@ -2,7 +2,7 @@
 
 ## High Level Overview
 
-Meshing as a Service is a web application where a user uploads a surface mesh file and the service returns a full volume mesh. Eventually, I'd like there to be a payment/credit system so I can make money, but this feature can be ignored for now.
+Meshing as a Service is a web application where a user uploads a surface mesh file and the service returns a full volume mesh. 
 
 The overall product is broken down into the frontend and backend.
 
@@ -26,7 +26,7 @@ The backend has two functions:
 The frontend always hits the API Gateway
 
 1. API Gateway → Routes requests
-2. EKS Cluster → C++ mesh processing service
+2. Lambd → C++ mesh processing service
 3. S3 → File storage (input/output meshes)
 4. RDS/DynamoDB → Job status tracking
 5. SQS → Async job queue

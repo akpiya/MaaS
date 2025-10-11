@@ -7,12 +7,15 @@
 #include "mesher.h"
 
 // main() is purely for testing purposes
+
 int main()
 {
     MesherConfig config {};
-    config.input_filename = "/Users/akash/Documents/Projects/MaaS/mesh_service/tests/data/homer.obj";
+    config.input_filename = "/Users/akash/Documents/Projects/MaaS/mesh_service/tests/data/cow.obj";
+    config.output_filename = "output.vtu";
+    config.vtu_format = Constants::VTU_FORMAT;
     config.border = 0;
-    config.grid_length = 0.01;
+    config.grid_length = 0.1;
 
     IsosurfaceMesher isomesh { config };    
     auto result = isomesh.obj_to_meshes();
@@ -27,6 +30,6 @@ int main()
     result = isomesh.apply_stencil();
     // result = isomesh.prune_volume_mesh();
 
-    result = isomesh.to_vtu("output.vtu", "RawBinaryCompressed");
+    result = isomesh.to_vtu();
     return 0;
 }

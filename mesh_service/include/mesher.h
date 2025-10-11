@@ -7,7 +7,8 @@
 
 struct MesherConfig {
     std::string input_filename {};
-    
+    std::string output_filename {}; 
+    std::string vtu_format {};
     // size of mesh border around the surface mesh each side
     int border { 2 };
     double grid_length { 0.01 };

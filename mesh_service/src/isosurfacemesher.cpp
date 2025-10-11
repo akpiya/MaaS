@@ -18,7 +18,6 @@
 #include <bvh/v2/stack.h>
 #include <bvh/v2/vec.h>
 #include <tuple>
-#include <iostream>
 
 #include "vertex.h"
 #include "mesher.h"
@@ -601,7 +600,6 @@ std::expected<void, std::string> IsosurfaceMesher::apply_stencil() {
 
         // requires new tetrahedra
         else if (signature == std::make_tuple(1, 2, 1)) {
-            spdlog::info("1");
             Vertex& v1 = vertices[tetra_vtxs[1]];
             Vertex& v2 = vertices[tetra_vtxs[2]];
             Vertex& v3 = vertices[tetra_vtxs[3]];
@@ -637,19 +635,17 @@ std::expected<void, std::string> IsosurfaceMesher::apply_stencil() {
        }
         // requires new tetrahedra
         else if (signature == std::make_tuple(0, 2, 2)) {
-            spdlog::info("2");
         }
         // requires new tetrahedra
         else if (signature == std::make_tuple(0, 3, 1)) {
-            spdlog::info("3");
         }
         // keep vertices with 4 zeros
         else if (signature == std::make_tuple(4, 0, 0)) {
         }
         // // ignore tetrahedron if signature invalid
-        // else {
-        //     continue;
-        // }
+        else {
+            continue;
+        }
 
         for (std::size_t i { 0 }; i < 4; ++i) {
             final_tetrahedra.push_back(tetra_vtxs[i]);
@@ -699,14 +695,14 @@ std::tuple<int, int> IsosurfaceMesher::split_quadrilateral_face(const std::array
 }
 
 
-std::expected<void, std::string> IsosurfaceMesher::to_csv(const std::string& filename) {
-    return m_volume_mesh.to_csv(filename);
+std::expected<void, std::string> IsosurfaceMesher::to_csv() {
+    return m_volume_mesh.to_csv(m_config.output_filename);
 }
 
-std::expected<void, std::string> IsosurfaceMesher::to_obj(const std::string& filename) {
-    return m_volume_mesh.to_obj(filename);
+std::expected<void, std::string> IsosurfaceMesher::to_obj() {
+    return m_volume_mesh.to_obj(m_config.output_filename);
 }
 
-std::expected<void, std::string> IsosurfaceMesher::to_vtu(const std::string& filename, const std::string& format){
-    return m_volume_mesh.to_vtu(filename, format);
+std::expected<void, std::string> IsosurfaceMesher::to_vtu(){
+    return m_volume_mesh.to_vtu(m_config.output_filename, m_config.vtu_format);
 }
