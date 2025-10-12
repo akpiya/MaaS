@@ -1,8 +1,7 @@
-#ifndef MESHER_H 
+#ifndef MESHER_H
 #define MESHER_H
 
 #include <string>
-#include <expected>
 #include "volumemesh.h"
 
 struct MesherConfig {
@@ -21,7 +20,7 @@ public:
     Mesher() = delete;
     Mesher(const MesherConfig& config) : m_config{ config } {};
     
-    virtual std::expected<void, std::string> run() = 0;
+    virtual void run() = 0;
 
 protected:
     bool         initialized { false };
