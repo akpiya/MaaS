@@ -1,0 +1,198 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: MaaS Infrastructure Stack - S3, SQS, DynamoDB, IAM Roles
+
+Resources:
+  # ======================
+  # S3 Bucket
+  # ======================
+  MaaSBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    Properties:
+      BucketName: !Sub "maas-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ['*']
+            AllowedMethods: ['GET', 'PUT', 'POST', 'DELETE', 'HEAD']
+            AllowedOrigins: ['*']  # In production, replace with your specific domain
+            MaxAge: 3000
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireObjects
+            Status: Enabled
+            ExpirationInDays: 1
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  # ======================
+  # SQS Queue
+  # ======================
+  MeshingQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: meshing-jobs
+      VisibilityTimeout: 600        # 10 minutes
+      MessageRetentionPeriod: 345600  # 4 days
+
+  # ======================
+  # DynamoDB Table
+  # ======================
+  JobStatusTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: meshing-jobs-status
+      AttributeDefinitions:
+        - AttributeName: job_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: job_id
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+      TimeToLiveSpecification:
+        AttributeName: expiry_time
+        Enabled: true
+
+  # ======================
+  # IAM Role for API Lambda
+  # ======================
+  APILambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: maas-api-lambda-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: APILambdaPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                Resource: !Sub "${MaaSBucket.Arn}/*"
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                  - sqs:GetQueueUrl
+                Resource: !GetAtt MeshingQueue.Arn
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt JobStatusTable.Arn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: "*"
+
+  # ======================
+  # IAM Role for Worker Lambda
+  # ======================
+  WorkerLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: maas-worker-lambda-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: WorkerLambdaPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub "${MaaSBucket.Arn}/*"
+              - Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueUrl
+                  - sqs:GetQueueAttributes
+                Resource: !GetAtt MeshingQueue.Arn
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt JobStatusTable.Arn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: "*"
+
+# ======================
+# Outputs
+# ======================
+Outputs:
+  BucketName:
+    Description: S3 Bucket Name
+    Value: !Ref MaaSBucket
+    Export:
+      Name: !Sub "${AWS::StackName}-BucketName"
+
+  BucketArn:
+    Description: S3 Bucket ARN
+    Value: !GetAtt MaaSBucket.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-BucketArn"
+
+  QueueArn:
+    Description: SQS Queue ARN
+    Value: !GetAtt MeshingQueue.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-QueueArn"
+
+  QueueUrl:
+    Description: SQS Queue URL
+    Value: !Ref MeshingQueue
+    Export:
+      Name: !Sub "${AWS::StackName}-QueueUrl"
+
+  JobStatusTableName:
+    Description: DynamoDB Table Name
+    Value: !Ref JobStatusTable
+    Export:
+      Name: !Sub "${AWS::StackName}-JobStatusTableName"
+
+  JobStatusTableArn:
+    Description: DynamoDB Table ARN
+    Value: !GetAtt JobStatusTable.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-JobStatusTableArn"
+
+  APILambdaRoleArn:
+    Description: API Lambda Role ARN
+    Value: !GetAtt APILambdaRole.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-APILambdaRoleArn"
+
+  WorkerLambdaRoleArn:
+    Description: Worker Lambda Role ARN
+    Value: !GetAtt WorkerLambdaRole.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-WorkerLambdaRoleArn"

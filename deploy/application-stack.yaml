@@ -1,0 +1,180 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: MaaS Application Stack - Lambda Functions and API Gateway
+
+Parameters:
+  InfrastructureStackName:
+    Type: String
+    Default: maas-infrastructure
+    Description: Name of the infrastructure stack to import values from
+
+  APILambdaCodeS3Key:
+    Type: String
+    Default: lambda-deployments/api-lambda.zip
+    Description: S3 key for the API Lambda deployment package
+
+  MeshServiceLambdaCodeS3Key:
+    Type: String
+    Default: lambda-deployments/mesh-service-lambda.zip
+    Description: S3 key for the Mesh Service Lambda deployment package
+
+Resources:
+  # ======================
+  # API Lambda Function
+  # ======================
+  APILambdaFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: maas-api
+      Runtime: python3.13
+      Handler: lambda_handler.lambda_handler
+      Role:
+        Fn::ImportValue: !Sub "${InfrastructureStackName}-APILambdaRoleArn"
+      Code:
+        S3Bucket:
+          Fn::ImportValue: !Sub "${InfrastructureStackName}-BucketName"
+        S3Key: !Ref APILambdaCodeS3Key
+      Timeout: 30
+      MemorySize: 512
+      Description: MaaS API and Frontend
+      Environment:
+        Variables:
+          BUCKET_NAME:
+            Fn::ImportValue: !Sub "${InfrastructureStackName}-BucketName"
+          QUEUE_URL:
+            Fn::ImportValue: !Sub "${InfrastructureStackName}-QueueUrl"
+          TABLE_NAME:
+            Fn::ImportValue: !Sub "${InfrastructureStackName}-JobStatusTableName"
+
+  # ======================
+  # Worker Lambda Function
+  # ======================
+  WorkerLambdaFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: maas-mesh-worker
+      Runtime: provided.al2023
+      Handler: bootstrap
+      Architectures:
+        - arm64
+      Role:
+        Fn::ImportValue: !Sub "${InfrastructureStackName}-WorkerLambdaRoleArn"
+      Code:
+        S3Bucket:
+          Fn::ImportValue: !Sub "${InfrastructureStackName}-BucketName"
+        S3Key: !Ref MeshServiceLambdaCodeS3Key
+      Timeout: 600  # 10 minutes - matches SQS visibility timeout
+      MemorySize: 512  # 512 MB for mesh processing
+      Description: MaaS Mesh Processing Worker (C++)
+      Environment:
+        Variables:
+          BUCKET_NAME:
+            Fn::ImportValue: !Sub "${InfrastructureStackName}-BucketName"
+          QUEUE_URL:
+            Fn::ImportValue: !Sub "${InfrastructureStackName}-QueueUrl"
+          TABLE_NAME:
+            Fn::ImportValue: !Sub "${InfrastructureStackName}-JobStatusTableName"
+
+  # ======================
+  # SQS Event Source Mapping for Worker
+  # ======================
+  WorkerLambdaEventSourceMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn:
+        Fn::ImportValue: !Sub "${InfrastructureStackName}-QueueArn"
+      FunctionName: !Ref WorkerLambdaFunction
+      BatchSize: 1  # Process one mesh job at a time
+      Enabled: true
+      MaximumBatchingWindowInSeconds: 0  # Process immediately
+      ScalingConfig:
+        MaximumConcurrency: 5  # Max 5 concurrent workers
+
+  # ======================
+  # API Gateway HTTP API
+  # ======================
+  MaaSAPIGateway:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: maas-api
+      ProtocolType: HTTP
+      Description: MaaS API Gateway for Lambda function
+      CorsConfiguration:
+        AllowCredentials: false
+        AllowHeaders: ['*']
+        AllowMethods: ['*']
+        AllowOrigins: ['*']
+
+  # ======================
+  # API Gateway Integration
+  # ======================
+  APIGatewayIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref MaaSAPIGateway
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${APILambdaFunction.Arn}/invocations'
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 30000
+
+  # ======================
+  # API Gateway Routes
+  # ======================
+  CatchAllRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref MaaSAPIGateway
+      RouteKey: 'ANY /{proxy+}'
+      Target: !Sub 'integrations/${APIGatewayIntegration}'
+
+  RootRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref MaaSAPIGateway
+      RouteKey: 'ANY /'
+      Target: !Sub 'integrations/${APIGatewayIntegration}'
+
+  # ======================
+  # API Gateway Stage
+  # ======================
+  APIGatewayStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref MaaSAPIGateway
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+
+  # ======================
+  # Lambda Permission for API Gateway
+  # ======================
+  APIGatewayLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref APILambdaFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${MaaSAPIGateway}/*/*'
+
+# ======================
+# Outputs
+# ======================
+Outputs:
+  APIGatewayEndpoint:
+    Description: API Gateway Endpoint URL
+    Value: !GetAtt MaaSAPIGateway.ApiEndpoint
+    Export:
+      Name: !Sub "${AWS::StackName}-APIEndpoint"
+
+  APILambdaFunctionArn:
+    Description: API Lambda Function ARN
+    Value: !GetAtt APILambdaFunction.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-APILambdaFunctionArn"
+
+  WorkerLambdaFunctionArn:
+    Description: Worker Lambda Function ARN
+    Value: !GetAtt WorkerLambdaFunction.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-WorkerLambdaFunctionArn"
