@@ -1,0 +1,123 @@
+FROM public.ecr.aws/lambda/provided:al2023-arm64 AS dependencies
+
+# Install base tools
+RUN dnf update -y && \
+    dnf install -y \
+    make \
+    zip \
+    git \
+    tar \
+    gzip \
+    wget \
+    gcc \
+    gcc-c++ \
+    libcurl-devel \
+    openssl-devel \
+    zlib-devel \
+    python3-devel \
+    pkgconfig
+
+# Set compiler environment variables
+ENV CC=/usr/bin/gcc
+ENV CXX=/usr/bin/g++
+ENV CMAKE_BUILD_TYPE=Release
+ENV INSTALL_PREFIX=/opt/dependencies
+RUN mkdir -p ${INSTALL_PREFIX}
+
+RUN cd /tmp && \
+    wget https://github.com/Kitware/CMake/releases/download/v3.27.7/cmake-3.27.7-linux-aarch64.sh && \
+    sh cmake-3.27.7-linux-aarch64.sh --prefix=/usr/local --skip-license && \
+    rm cmake-3.27.7-linux-aarch64.sh
+
+ENV PATH="/usr/local/bin:${PATH}"
+
+# AWS SDK for C++
+RUN cd /tmp && \
+    git clone --recurse-submodules https://github.com/aws/aws-sdk-cpp.git && \
+    cd aws-sdk-cpp && \
+    git checkout 1.11.160 && \
+    mkdir build && cd build && \
+    cmake .. \
+      -DCMAKE_C_COMPILER=${CC} \
+      -DCMAKE_CXX_COMPILER=${CXX} \
+      -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} \
+      -DCMAKE_INSTALL_PREFIX=${INSTALL_PREFIX} \
+      -DBUILD_ONLY="s3;sqs;dynamodb;core" \
+      -DENABLE_TESTING=OFF \
+      -DBUILD_SHARED_LIBS=OFF \
+      -DCPP_STANDARD=17 \
+      -DCMAKE_CXX_STANDARD=17 \
+      -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+      -DENABLE_UNITY_BUILD=ON \
+      -DCUSTOM_MEMORY_MANAGEMENT=OFF && \
+    make -j$(nproc) && \
+    make install && \
+    cd / && rm -rf /tmp/aws-sdk-cpp
+
+
+# AWS Lambda C++ Runtime
+RUN cd /tmp && \
+    git clone https://github.com/awslabs/aws-lambda-cpp.git && \
+    cd aws-lambda-cpp && \
+    git checkout d89a26aa818cf4c61fa442287e2ed548ae63c42f && \
+    mkdir build && cd build && \
+    cmake .. \
+      -DCMAKE_C_COMPILER=${CC} \
+      -DCMAKE_CXX_COMPILER=${CXX} \
+      -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} \
+      -DCMAKE_INSTALL_PREFIX=${INSTALL_PREFIX} \
+      -DCMAKE_PREFIX_PATH=${INSTALL_PREFIX} \
+      -DCMAKE_CXX_STANDARD=17 \
+      -DCMAKE_POSITION_INDEPENDENT_CODE=ON && \
+    make -j$(nproc) && \
+    make install && \
+    cd / && rm -rf /tmp/aws-lambda-cpp
+ 
+
+# spdlog
+RUN cd /tmp && \
+    git clone https://github.com/gabime/spdlog.git && \
+    cd spdlog && \
+    git checkout v1.15.3 && \
+    mkdir build && cd build && \
+    cmake .. \
+      -DCMAKE_INSTALL_PREFIX=${INSTALL_PREFIX} \
+      -DSPDLOG_BUILD_EXAMPLE=OFF \
+      -DSPDLOG_BUILD_TESTS=OFF && \
+    make install && \
+    cd / && rm -rf /tmp/spdlog
+
+# bvh
+RUN cd /tmp && \
+    git clone https://github.com/madmann91/bvh.git && \
+    cd bvh && \
+    git checkout ac41ab88a32d0c247009d8ed456fd2795c1ee023 && \
+    mkdir -p ${INSTALL_PREFIX}/include && \
+    cp -r src/bvh ${INSTALL_PREFIX}/include/ && \
+    cd / && rm -rf /tmp/bvh
+
+# tinyobjloader
+RUN cd /tmp && \
+    git clone https://github.com/tinyobjloader/tinyobjloader.git && \
+    cd tinyobjloader && \
+    git checkout a4e519b0a0f29c790464fcfeadfe25a7f9fa15ff && \
+    mkdir build && cd build && \
+    cmake .. \
+      -DCMAKE_INSTALL_PREFIX=${INSTALL_PREFIX} \
+      -DBUILD_SHARED_LIBS=OFF && \
+    make install && \
+    cd / && rm -rf /tmp/tinyobjloader
+
+# vtu11
+RUN cd /tmp && \
+    git clone https://github.com/phmkopp/vtu11.git && \
+    cd vtu11 && \
+    git checkout 8cf8568c9f8eee16d71f6aec8649a065054a4615 && \
+    mkdir -p ${INSTALL_PREFIX}/include && \
+    cp -r vtu11 ${INSTALL_PREFIX}/include/ && \
+    cd / && rm -rf /tmp/vtu11
+# Clean up dnf cache
+RUN dnf clean all && rm -rf /var/cache/dnf
+
+# Set PKG_CONFIG_PATH
+ENV PKG_CONFIG_PATH="${INSTALL_PREFIX}/lib/pkgconfig:${PKG_CONFIG_PATH}"

@@ -39,19 +39,19 @@ public:
     using AdjacentVtxs  = std::unordered_map<int, std::unordered_set<int>>;
     
     /// @brief Entrypoint to begin the meshing process
-    std::expected<void, std::string> run();
+    void run();
 
     /// @brief  Parses obj file specified in MesherConfig generating a VolumeMesh and SurfaceMesh
-    std::expected<void, std::string> obj_to_meshes();
+    void obj_to_meshes();
 
     /// @brief Adds sign to the vertices (whether a vertex is inside or outside the mesh) based on the surface mesh
-    std::expected<void, std::string> sign_volume_vertices();
+    void sign_volume_vertices();
 
     /// @brief Remove all vertices and tetrahedra outside of the region of interest
-    std::expected<void, std::string> prune_volume_mesh();
+    void prune_volume_mesh();
 
     /// @brief Warp violeted vertices to the zero surface.
-    std::expected<void, std::string> warp_volume_mesh();
+    void warp_volume_mesh();
 
     /// @brief Create mapping between a vertex and all its neighbors
     AdjacentVtxs create_adj_vtxs();
@@ -61,7 +61,7 @@ public:
     std::optional<ArrD<double>> find_intersection_between_vtxs(const Vertex& vtx_1, const Vertex& vtx_2);
 
     /// @brief Converts the uniform mesh appropriately sized tetrahedra
-    std::expected<void, std::string> apply_stencil();
+    void apply_stencil();
 
     /// @brief Given 4 vertices representing a quadrilateral face, find the diagonal that splits it according to Labelle and Shewchuk 2007
     /// @param quad_vtxs Array of 4 vertices in counter-clockwise order defining the quadrilateral face
@@ -72,13 +72,13 @@ public:
     int count_ray_intersections(SurfaceMesh::Ray& ray);
     
     /// @brief Called by obj_to_meshes to convert the input obj to a uniform volume mesh
-    std::expected<void, std::string> generate_volume_mesh(const tinyobj::ObjReader& reader);
+    void generate_volume_mesh(const tinyobj::ObjReader& reader);
 
     /// @brief Called by obj_to_meshes converting the input obj to a surface mesh
-    std::expected<void, std::string> generate_surface_mesh(const tinyobj::ObjReader& reader);
+    void generate_surface_mesh(const tinyobj::ObjReader& reader);
 
     /// @brief 
-    std::expected<void, std::string> generate_tetrahedra_in_dir(
+    void generate_tetrahedra_in_dir(
         ArrD<int> idxs_coord, 
         ArrD<double> coord,
         VertexHashMap& vtx2idx,
@@ -86,13 +86,13 @@ public:
     );
 
     /// @brief Output volume mesh to a .csv
-    std::expected<void, std::string> to_csv();
+    void to_csv();
 
     /// @brief Output volume mesh to a .obj
-    std::expected<void, std::string> to_obj();
+    void to_obj();
 
     /// @brief Output volume mesh to a .vtu
-    std::expected<void, std::string> to_vtu();
+    void to_vtu();
 
 private:
     VolumeMesh   m_volume_mesh {};

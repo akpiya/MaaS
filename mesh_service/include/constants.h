@@ -24,7 +24,7 @@ constexpr std::string_view PROJECT_ROOT_DIR = []() constexpr {
     if (pos != std::string_view::npos) {
         return file_path.substr(0, pos);
     }
-    return std::string_view{"./"}; // fallback
+    return std::string_view{"./"};
 }();
 
 }

@@ -18,18 +18,6 @@ int main()
     config.grid_length = 0.1;
 
     IsosurfaceMesher isomesh { config };    
-    auto result = isomesh.obj_to_meshes();
-    if (!result) {
-        std::cout << result.error() << std::endl;
-        return 1;
-    }
-
-    result = isomesh.sign_volume_vertices();
-    result = isomesh.prune_volume_mesh();
-    result = isomesh.warp_volume_mesh();
-    result = isomesh.apply_stencil();
-    // result = isomesh.prune_volume_mesh();
-
-    result = isomesh.to_vtu();
+    isomesh.run();
     return 0;
 }

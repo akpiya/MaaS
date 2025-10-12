@@ -1,9 +1,8 @@
 #include "isosurfacemesher.h"
 
-#
+
 #define TINYOBJLOADER_IMPLEMENTATION
 #include <tiny_obj_loader.h>
-#include <expected>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -23,6 +22,7 @@
 #include "mesher.h"
 #include "constants.h"
 #include "surfacemesh.h"
+#include "exception.h"
 
 
 namespace {
@@ -91,15 +91,16 @@ test_generate_bounding_box(const tinyobj::attrib_t& attrib, const MesherConfig& 
 }
 #endif
 
-std::expected<void, std::string> IsosurfaceMesher::run() {
-    auto result = obj_to_meshes();
-    if (!result.has_value())
-        return result;
-    result = sign_volume_vertices();
-    return {};
+void IsosurfaceMesher::run() {
+    obj_to_meshes();
+    sign_volume_vertices();
+    prune_volume_mesh();
+    warp_volume_mesh();
+    apply_stencil();
+    to_vtu();
 }
 
-std::expected<void, std::string> IsosurfaceMesher::obj_to_meshes() {
+void IsosurfaceMesher::obj_to_meshes() {
     spdlog::info("start obj read");
     tinyobj::ObjReaderConfig reader_config {};
     reader_config.triangulate = true;
@@ -107,24 +108,16 @@ std::expected<void, std::string> IsosurfaceMesher::obj_to_meshes() {
 
     tinyobj::ObjReader reader;
     if (!reader.ParseFromFile(m_config.input_filename, reader_config)) {
-        return std::unexpected("Error in Mesher::obj_to_meshes(): " + reader.Error());
+        THROW_ERROR("Cannot parse obj");
     }
 
-    auto volume_gen_result = generate_volume_mesh(reader);
-    if (!volume_gen_result.has_value()) {
-        return std::unexpected("Error in Mesher::obj_to_meshes(): " + volume_gen_result.error());
-    }
+    generate_volume_mesh(reader);
+    generate_surface_mesh(reader);
 
-    auto surface_gen_result = generate_surface_mesh(reader);
-    if (!surface_gen_result.has_value()) {
-        return std::unexpected("Error in Mesher::obj_to_meshes(): " + surface_gen_result.error());
-    }
     spdlog::info("finish obj read");
-    
-    return {};
 }
 
-std::expected<void, std::string> IsosurfaceMesher::sign_volume_vertices() {
+void IsosurfaceMesher::sign_volume_vertices() {
     std::mt19937 r_gen(0);
     std::uniform_real_distribution<double> r_dist(-1.0, 1.0);
 
@@ -148,8 +141,6 @@ std::expected<void, std::string> IsosurfaceMesher::sign_volume_vertices() {
         }
         vertex.sign = (pos_count > neg_count) ? Vertex::Sign::Positive : Vertex::Sign::Negative;
     }
-
-    return {};
 }
 
 int IsosurfaceMesher::count_ray_intersections(SurfaceMesh::Ray& ray) {
@@ -172,7 +163,7 @@ int IsosurfaceMesher::count_ray_intersections(SurfaceMesh::Ray& ray) {
 }
 
 
-std::expected<void, std::string> IsosurfaceMesher::generate_volume_mesh(const tinyobj::ObjReader& reader) {
+void IsosurfaceMesher::generate_volume_mesh(const tinyobj::ObjReader& reader) {
     auto& attrib { reader.GetAttrib() };
 
     // array{ (minX, numX), (minY, numY), (minZ, numZ)}
@@ -196,23 +187,20 @@ std::expected<void, std::string> IsosurfaceMesher::generate_volume_mesh(const ti
                 }; 
 
                 for (int dir = 0; dir < Constants::DIMENSIONS; ++dir) {
-                    auto res = generate_tetrahedra_in_dir(
+                    generate_tetrahedra_in_dir(
                         coord_idxs,
                         vtx_coord,
                         vtxs2idxs, 
                         dir
                     );
-                    if (!res.has_value())
-                        return res;
                 }
             }
         }
     }
-    return {};
 }
 
 
-std::expected<void, std::string> IsosurfaceMesher::generate_surface_mesh(const tinyobj::ObjReader& reader) {
+void IsosurfaceMesher::generate_surface_mesh(const tinyobj::ObjReader& reader) {
     auto& attrib { reader.GetAttrib() };
     auto& shapes  { reader.GetShapes() };
 
@@ -263,12 +251,10 @@ std::expected<void, std::string> IsosurfaceMesher::generate_surface_mesh(const t
             m_surface_mesh.precomputed_tris[i] = SurfaceMesh::PrecomputedTri(m_surface_mesh.tris[j]);
         }
     });
-    
-    return {};
 }
 
 
-std::expected<void, std::string> IsosurfaceMesher::generate_tetrahedra_in_dir(
+void IsosurfaceMesher::generate_tetrahedra_in_dir(
     ArrD<int> idxs_coord, 
     ArrD<double> black_coord,
     VertexHashMap& vtx2idx,
@@ -362,11 +348,9 @@ std::expected<void, std::string> IsosurfaceMesher::generate_tetrahedra_in_dir(
             { red_center_idx, other_red_idx, first_idx, second_idx }
         );
     }
-    
-    return {};
 }
 
-std::expected<void, std::string> IsosurfaceMesher::prune_volume_mesh() {
+void IsosurfaceMesher::prune_volume_mesh() {
     spdlog::info("start pruning");
     std::vector<char> keep_idxs(m_volume_mesh.vertices.size(), 0);
     std::vector<Vertex> new_vertices{};
@@ -421,10 +405,9 @@ std::expected<void, std::string> IsosurfaceMesher::prune_volume_mesh() {
     m_volume_mesh.vertices = new_vertices;
     m_volume_mesh.tetrahedra = new_tetrahedra;
     spdlog::info("finish pruning");
-    return {};
 }
 
-std::expected<void, std::string> IsosurfaceMesher::warp_volume_mesh() {
+void IsosurfaceMesher::warp_volume_mesh() {
     auto adj_vtxs = create_adj_vtxs();
 
     for (const auto& [vtx_idx, adj_set] : adj_vtxs) {
@@ -464,7 +447,6 @@ std::expected<void, std::string> IsosurfaceMesher::warp_volume_mesh() {
             };
         }
     }
-    return {};
 }
 
 std::optional<ArrD<double>> IsosurfaceMesher::find_intersection_between_vtxs(const Vertex& vtx_1, const Vertex& vtx_2) {
@@ -529,7 +511,7 @@ IsosurfaceMesher::AdjacentVtxs IsosurfaceMesher::create_adj_vtxs() {
     return adj_vtxs;
 }
 
-std::expected<void, std::string> IsosurfaceMesher::apply_stencil() {
+void IsosurfaceMesher::apply_stencil() {
     spdlog::info("start apply_stencil()");
     std::vector<int> final_tetrahedra {};
 
@@ -654,7 +636,6 @@ std::expected<void, std::string> IsosurfaceMesher::apply_stencil() {
 
     m_volume_mesh.tetrahedra = final_tetrahedra;
     spdlog::info("finish apply_stencil()");
-    return {};
 }
 
 
@@ -695,14 +676,14 @@ std::tuple<int, int> IsosurfaceMesher::split_quadrilateral_face(const std::array
 }
 
 
-std::expected<void, std::string> IsosurfaceMesher::to_csv() {
-    return m_volume_mesh.to_csv(m_config.output_filename);
+void IsosurfaceMesher::to_csv() {
+    m_volume_mesh.to_csv(m_config.output_filename);
 }
 
-std::expected<void, std::string> IsosurfaceMesher::to_obj() {
-    return m_volume_mesh.to_obj(m_config.output_filename);
+void IsosurfaceMesher::to_obj() {
+    m_volume_mesh.to_obj(m_config.output_filename);
 }
 
-std::expected<void, std::string> IsosurfaceMesher::to_vtu(){
-    return m_volume_mesh.to_vtu(m_config.output_filename, m_config.vtu_format);
+void IsosurfaceMesher::to_vtu(){
+    m_volume_mesh.to_vtu(m_config.output_filename, m_config.vtu_format);
 }
