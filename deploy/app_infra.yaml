@@ -2,10 +2,15 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: MaaS Infrastructure
 
 Parameters:
-  LambdaCodeS3Key:
+  APILambdaCodeS3Key:
     Type: String
-    Default: lambda-deployments/package.zip
-    Description: S3 key for the Lambda deployment package
+    Default: lambda-deployments/api-lambda.zip
+    Description: S3 key for the API Lambda deployment package
+
+  MeshServiceLambdaCodeS3Key:
+    Type: String
+    Default: lambda-deployments/mesh-service-lambda.zip
+    Description: S3 key for the Mesh Service Lambda deployment package
 
 Resources:
   # ======================
@@ -77,7 +82,7 @@ Resources:
       Role: !GetAtt APILambdaRole.Arn
       Code:
         S3Bucket: !Ref MaaSBucket
-        S3Key: !Ref LambdaCodeS3Key
+        S3Key: !Ref APILambdaCodeS3Key
       Timeout: 30
       MemorySize: 512
       Description: MaaS API and Frontend
@@ -94,7 +99,7 @@ Resources:
       Role: !GetAtt WorkerLambdaRole.Arn
       Code:
         S3Bucket: !Ref MaaSBucket
-        S3Key: !Ref LambdaCodeS3Key
+        S3Key: !Ref MeshServiceLambdaCodeS3Key
       Timeout: 600  # 10 minutes - matches SQS visibility timeout
       MemorySize: 512  # 512 MB for mesh processing
       Description: MaaS Mesh Processing Worker (C++)
@@ -254,6 +259,7 @@ Resources:
                   - sqs:ReceiveMessage
                   - sqs:DeleteMessage
                   - sqs:GetQueueUrl
+                  - sqs:GetQueueAttributes
                 Resource: !GetAtt MeshingQueue.Arn
               - Effect: Allow
                 Action:
