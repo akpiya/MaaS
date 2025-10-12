@@ -2,6 +2,7 @@
 #include <aws/core/Aws.h>
 #include <aws/core/client/ClientConfiguration.h>
 #include <aws/core/utils/memory/AWSMemory.h>
+#include <aws/core/utils/json/JsonSerializer.h>
 #include <aws/s3/S3Client.h>
 #include <aws/s3/model/GetObjectRequest.h>
 #include <aws/s3/model/GetObjectResult.h>
@@ -17,6 +18,9 @@
 #include <aws/sqs/model/DeleteMessageRequest.h>
 #include <aws/sqs/model/Message.h>
 #include <aws/core/auth/AWSCredentialsProviderChain.h>
+
+#include <spdlog/spdlog.h>
+#include <spdlog/sinks/stdout_sinks.h>
 
 #include <fstream>
 #include <string>
@@ -69,11 +73,13 @@ static void upload_s3_file(const Aws::String &object_id) {
     request.SetKey(filename);
 
     std::shared_ptr<Aws::IOStream> inputData =
-        Aws::MakeShared<Aws::FStream> ("SampleTag", filename.c_str(), std::ios_base::in | std::ios_base::binary);
+        Aws::MakeShared<Aws::FStream> ("SampleTag", Constants::S3_VTU_PATH.c_str(), std::ios_base::in | std::ios_base::binary);
 
     if (!*inputData) {
         THROW_ERROR("Unable to read VTU file");
     }
+    
+    request.SetBody(inputData);
 
     Aws::S3::Model::PutObjectOutcome outcome { s3Client->PutObject(request) };
 
@@ -106,20 +112,48 @@ static void update_dynamo_table(const Aws::String &job_id, const Aws::String &st
 }
 
 
-static invocation_response lambda_handler( [[maybe_unused]] invocation_request const& req) {
-    Aws::SQS::Model::ReceiveMessageRequest request;
-    request.SetQueueUrl(Constants::SQS_URL);
-    request.SetMaxNumberOfMessages(Constants::SQS_MAX_MESSAGES);
-    request.SetWaitTimeSeconds(Constants::SQS_WAIT_TIME_SECONDS);
+static invocation_response lambda_handler(invocation_request const& req) {
+    std::cerr << "=== LAMBDA HANDLER INVOKED ===" << std::endl;
+    std::cerr.flush();
 
-    const Aws::SQS::Model::ReceiveMessageOutcome outcome = sqsClient->ReceiveMessage(request);
-    if (!outcome.IsSuccess()) {
-        return invocation_response::failure("Queue polling failed", "SQSError");
+    spdlog::info("Lambda handler invoked");
+
+    Aws::Utils::Json::JsonValue event_json(req.payload);
+    if (!event_json.WasParseSuccessful()) {
+        spdlog::error("Failed to parse event JSON");
+        return invocation_response::failure("Failed to parse event", "JSONParseError");
     }
 
-    const Aws::Vector<Aws::SQS::Model::Message> &messages = outcome.GetResult().GetMessages();
-    for (size_t i { 0 }; i < messages.size(); ++i) {
-        Aws::String object_id = messages[i].GetBody();
+    auto event_view = event_json.View();
+    auto records = event_view.GetArray("Records");
+
+    for (size_t i = 0; i < records.GetLength(); ++i) {
+        auto record = records.GetItem(i);
+        Aws::String message_body = record.GetString("body");
+
+        std::cerr << "Message body: " << message_body << std::endl;
+        std::cerr.flush();
+        spdlog::info("Processing message: {}", message_body.c_str());
+
+        Aws::Utils::Json::JsonValue json_msg(message_body);
+
+        if (!json_msg.WasParseSuccessful()) {
+            return invocation_response::failure(
+                ("JSON parse error: " + json_msg.GetErrorMessage()).c_str(),
+                "JSONParseError"
+            );
+        }
+
+        auto view = json_msg.View();
+        if (!view.KeyExists("object_id")) {
+            return invocation_response::failure(
+                "Missing 'object_id' field in message body",
+                "InvalidMessageFormat"
+            );
+        }
+
+        Aws::String object_id = view.GetString("object_id");
+
         MesherConfig config {};
 
         config.input_filename = Constants::S3_OBJ_PATH;
@@ -129,25 +163,61 @@ static invocation_response lambda_handler( [[maybe_unused]] invocation_request c
         IsosurfaceMesher isomesh { config };
 
         try {
+            spdlog::info("Updating DynamoDB status to pending");
             update_dynamo_table(object_id, "pending");
+
+            spdlog::info("Downloading S3 file");
             download_s3_file(object_id);
+
+            spdlog::info("Running mesh processing");
             isomesh.run();
+
+            spdlog::info("Uploading result to S3");
             upload_s3_file(object_id);
+
+            spdlog::info("Updating DynamoDB status to completed");
+            update_dynamo_table(object_id, "completed");
+
+            spdlog::info("Successfully processed object_id: {}", object_id.c_str());
         }
         catch (const std::exception& e) {
+            spdlog::error("Processing failed: {}", e.what());
+            update_dynamo_table(object_id, "failed");
             return invocation_response::failure(e.what(), "LambdaError");
         }
     }
 
+    // Event Source Mapping automatically deletes messages on success
     return invocation_response::success("Success", "application/json");
 }
 
 
 int main() {
+    // Force immediate output to stderr for Lambda
+    std::cerr << "=== LAMBDA MAIN STARTED ===" << std::endl;
+    std::cerr.flush();
+
+    // Configure spdlog to output to stderr for CloudWatch Logs
+    auto stderr_logger = spdlog::stderr_logger_mt("lambda");
+    spdlog::set_default_logger(stderr_logger);
+    spdlog::set_level(spdlog::level::info);
+    spdlog::set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%^%l%$] %v");
+    spdlog::flush_on(spdlog::level::info);  // Flush immediately on info and above
+
+    spdlog::info("Lambda function starting");
+
+    std::cerr << "=== INITIALIZING AWS SDK ===" << std::endl;
+    std::cerr.flush();
+
     Aws::SDKOptions options;
     Aws::InitAPI(options);
 
+    std::cerr << "=== INITIALIZING CLIENTS ===" << std::endl;
+
     initialize_clients();
+
+    std::cerr << "=== RUNNING HANDLER ===" << std::endl;
+    std::cerr.flush();
 
     run_handler(lambda_handler);
 

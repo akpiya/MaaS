@@ -7,7 +7,7 @@ namespace Constants {
 const int DIMENSIONS             { 3 };
 const std::string VTU_FORMAT     { "RawBinaryCompressed" };
 
-const std::string SQS_URL        { "..." };
+const std::string SQS_URL        { "https://sqs.us-east-1.amazonaws.com/334960984580/meshing-jobs" };
 const int SQS_MAX_MESSAGES       { 1 };
 const int SQS_WAIT_TIME_SECONDS  { 5 };
 

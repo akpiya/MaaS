@@ -54,6 +54,8 @@ Resources:
       FunctionName: maas-mesh-worker
       Runtime: provided.al2023
       Handler: bootstrap
+      Architectures:
+        - arm64
       Role:
         Fn::ImportValue: !Sub "${InfrastructureStackName}-WorkerLambdaRoleArn"
       Code:
