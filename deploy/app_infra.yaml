@@ -1,0 +1,269 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: MaaS Infrastructure
+
+Parameters:
+  LambdaCodeS3Key:
+    Type: String
+    Default: lambda-deployments/package.zip
+    Description: S3 key for the Lambda deployment package
+
+Resources:
+  # ======================
+  # S3 Bucket
+  # ======================
+  MaaSBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    Properties:
+      BucketName: !Sub "maas-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ['*']
+            AllowedMethods: ['GET', 'PUT', 'POST', 'DELETE', 'HEAD']
+            AllowedOrigins: ['*']  # In production, replace with your specific domain
+            MaxAge: 3000
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireObjects
+            Status: Enabled
+            ExpirationInDays: 1
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  # ======================
+  # SQS Queue
+  # ======================
+  MeshingQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: meshing-jobs
+      VisibilityTimeout: 600        # 10 minutes
+      MessageRetentionPeriod: 345600  # 4 days
+
+  # ======================
+  # DynamoDB Table
+  # ======================
+  JobStatusTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: meshing-jobs-status
+      AttributeDefinitions:
+        - AttributeName: job_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: job_id
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+      TimeToLiveSpecification:
+        AttributeName: expiry_time
+        Enabled: true
+
+  # ======================
+  # API Lambda Function
+  # ======================
+  APILambdaFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: maas-api
+      Runtime: python3.13
+      Handler: lambda_handler.lambda_handler
+      Role: !GetAtt APILambdaRole.Arn
+      Code:
+        S3Bucket: !Ref MaaSBucket
+        S3Key: !Ref LambdaCodeS3Key
+      Timeout: 30
+      MemorySize: 512
+      Description: MaaS API and Frontend
+
+  # ======================
+  # Worker Lambda Function
+  # ======================
+  WorkerLambdaFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: maas-mesh-worker
+      Runtime: provided.al2023
+      Handler: bootstrap
+      Role: !GetAtt WorkerLambdaRole.Arn
+      Code:
+        S3Bucket: !Ref MaaSBucket
+        S3Key: !Ref LambdaCodeS3Key
+      Timeout: 600  # 10 minutes - matches SQS visibility timeout
+      MemorySize: 512  # 512 MB for mesh processing
+      Description: MaaS Mesh Processing Worker (C++)
+
+  # ======================
+  # SQS Event Source Mapping for Worker
+  # ======================
+  WorkerLambdaEventSourceMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt MeshingQueue.Arn
+      FunctionName: !Ref WorkerLambdaFunction
+      BatchSize: 1  # Process one mesh job at a time
+      Enabled: true
+      MaximumBatchingWindowInSeconds: 0  # Process immediately
+      ScalingConfig:
+        MaximumConcurrency: 5  # Max 5 concurrent workers
+
+  # ======================
+  # API Gateway HTTP API
+  # ======================
+  MaaSAPIGateway:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: maas-api
+      ProtocolType: HTTP
+      Description: MaaS API Gateway for Lambda function
+      CorsConfiguration:
+        AllowCredentials: false
+        AllowHeaders: ['*']
+        AllowMethods: ['*']
+        AllowOrigins: ['*']
+
+  # ======================
+  # API Gateway Integration
+  # ======================
+  APIGatewayIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref MaaSAPIGateway
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${APILambdaFunction.Arn}/invocations'
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 30000
+
+  # ======================
+  # API Gateway Routes
+  # ======================
+  CatchAllRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref MaaSAPIGateway
+      RouteKey: 'ANY /{proxy+}'
+      Target: !Sub 'integrations/${APIGatewayIntegration}'
+
+  RootRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref MaaSAPIGateway
+      RouteKey: 'ANY /'
+      Target: !Sub 'integrations/${APIGatewayIntegration}'
+  
+  # ======================
+  # API Gateway Stage
+  # ======================
+  APIGatewayStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref MaaSAPIGateway
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+
+  # ======================
+  # Lambda Permission for API Gateway
+  # ======================
+  APIGatewayLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref APILambdaFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${MaaSAPIGateway}/*/*'
+
+  # ======================
+  # IAM Role for API Lambda
+  # ======================
+  APILambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: api-lambda-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+              AWS: arn:aws:iam::334960984580:user/admin-user
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: APILambdaPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                Resource: !Sub "${MaaSBucket.Arn}/*"
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                  - sqs:GetQueueUrl
+                Resource: !GetAtt MeshingQueue.Arn
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt JobStatusTable.Arn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: "*"
+
+  # ======================
+  # IAM Role for Worker Lambda
+  # ======================
+  WorkerLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: worker-lambda-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+              AWS: arn:aws:iam::334960984580:user/admin-user
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: WorkerLambdaPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub "${MaaSBucket.Arn}/*"
+              - Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueUrl
+                Resource: !GetAtt MeshingQueue.Arn
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt JobStatusTable.Arn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: "*"
