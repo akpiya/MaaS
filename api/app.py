@@ -56,34 +56,6 @@ async def health():
     return {"status": "ok", "message": "API is running"}
 
 
-@app.get("/", response_class=HTMLResponse)
-async def serve_html():
-    index_path = WEB_BUILD_PATH / "index.html"
-    logging.info(f"index_path: {index_path}")
-
-    if not index_path.is_file():
-        raise HTTPException(status_code=404, detail="Index file not found")
-
-    return FileResponse(index_path, media_type="text/html")
-
-
-@app.get("/static/css/{path:path}")
-async def serve_css(path: str):
-    css_path = WEB_BUILD_PATH / "static" / "css" / path
-    if not css_path.is_file():
-        raise HTTPException(status_code=404, detail="CSS not found")
-
-    return FileResponse(css_path, media_type="text/css")
-
-
-@app.get("/static/js/{path:path}")
-async def serve_js(path: str):
-    js_path = WEB_BUILD_PATH / "static" / "js" / path
-    if not js_path.is_file():
-        raise HTTPException(status_code=404, detail="JS not found")
-    return FileResponse(js_path, media_type="application/javascript")
-
-
 @app.post("/api/uploads/presigned-url")
 async def generate_presigned_post():
     id = str(uuid.uuid4())
