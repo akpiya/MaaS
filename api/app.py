@@ -3,6 +3,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.middleware.cors import CORSMiddleware
 
 from aws import get_s3_client, get_sqs_client, get_dynamo_client
 from settings import MAAS_BUCKET_NAME, QUEUE_URL, DYNAMO_TABLE_NAME, MAX_S3_FILE_SIZE, DYNAMO_TTL
@@ -20,6 +21,18 @@ WEB_BUILD_PATH = API_ROOT_PATH / "web" / "build"
 logging.info(f"Looking for web content in {WEB_BUILD_PATH}")
 
 app = FastAPI()
+
+# Configure CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://akpiya.github.io",  # GitHub Pages domain
+        "http://localhost:3000",      # Local development
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],  # Allow all methods (GET, POST, OPTIONS, etc.)
+    allow_headers=["*"],  # Allow all headers
+)
 
 s3_client = get_s3_client()
 sqs_client = get_sqs_client()

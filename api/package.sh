@@ -6,24 +6,16 @@ echo "Building API Lambda Package"
 echo "============================================================"
 echo ""
 
-# Step 1: Build the React frontend
-echo "[1/4] Building React frontend..."
-cd web
-npm run build
-cd ..
-echo "   Frontend build complete"
-echo ""
-
-# Step 2: Clean up previous package
-echo "[2/4] Cleaning up previous package..."
+# Step 1: Clean up previous package
+echo "[1/3] Cleaning up previous package..."
 rm -rf api-lambda.zip package
 echo "   Cleanup complete"
 echo ""
 
-# Step 3: Install Python dependencies
-echo "[3/4] Installing Python dependencies..."
+# Step 2: Install Python dependencies
+echo "[2/3] Installing Python dependencies..."
 # Create package directory
-mkdir -p package/web
+mkdir -p package
 
 # Install dependencies to package directory
 # Use --platform and --only-binary to get Linux x86_64 compatible packages
@@ -36,11 +28,8 @@ pip install -r requirements.txt -t package/ \
 echo "   Python dependencies installed"
 echo ""
 
-# Step 4: Copy application files
-echo "[4/4] Copying application files..."
-# Copy web build files
-cp -r web/build package/web/
-
+# Step 3: Copy application files
+echo "[3/3] Copying application files..."
 # Copy Python files
 cp app.py package/
 cp lambda_handler.py package/
@@ -64,6 +53,6 @@ echo ""
 echo "Contents:"
 echo "  - Python application files (app.py, lambda_handler.py, etc.)"
 echo "  - Python dependencies from requirements.txt"
-echo "  - React frontend build in package/web/build/"
+echo ""
 echo "============================================================"
 

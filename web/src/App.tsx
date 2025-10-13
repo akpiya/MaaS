@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import './App.css';
 import FileUpload from './components/FileUpload';
 import MeshViewer from './components/MeshViewer';
+import { API_BASE_URL } from './config';
 
 function App() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -31,7 +32,7 @@ function App() {
     try {
       // 1) Ask backend for presigned URL
       setUploadMessage('Getting upload URL...');
-      const presignRes = await fetch('/api/uploads/presigned-url', {
+      const presignRes = await fetch(`${API_BASE_URL}/api/uploads/presigned-url`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });
@@ -106,7 +107,7 @@ function App() {
 
       // 3) Submit a job to the backend
       setUploadMessage('Submitting job...');
-      const jobRes = await fetch('/api/jobs', {
+      const jobRes = await fetch(`${API_BASE_URL}/api/jobs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ object_id: object_id })
@@ -133,7 +134,7 @@ function App() {
     let isCancelled = false;
     const interval = setInterval(async () => {
       try {
-        const res = await fetch(`/api/jobs/${jobId}/status`);
+        const res = await fetch(`${API_BASE_URL}/api/jobs/${jobId}/status`);
         if (!res.ok) return;
         const data = await res.json();
         if (!isCancelled) {
@@ -154,7 +155,7 @@ function App() {
 
   const fetchDownloadUrl = async (jobId: string) => {
     try {
-      const res = await fetch(`/api/jobs/${jobId}/download`);
+      const res = await fetch(`${API_BASE_URL}/api/jobs/${jobId}/download`);
       if (!res.ok) {
         console.error('Failed to fetch download URL');
         return;
