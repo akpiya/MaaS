@@ -9,6 +9,7 @@ function App() {
   const [jobStatus, setJobStatus] = useState<string | null>(null);
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
   const [uploadMessage, setUploadMessage] = useState<string>('');
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
 
   const handleFileSelect = (file: File) => {
     setSelectedFile(file);
@@ -16,6 +17,7 @@ function App() {
     setUploadMessage('');
     setJobId(null);
     setJobStatus(null);
+    setDownloadUrl(null);
   };
 
   const handleUpload = async (file: File) => {
@@ -134,14 +136,41 @@ function App() {
         const res = await fetch(`/api/jobs/${jobId}/status`);
         if (!res.ok) return;
         const data = await res.json();
-        if (!isCancelled) setJobStatus(data.status || 'unknown');
+        if (!isCancelled) {
+          setJobStatus(data.status || 'unknown');
+
+          // If job is completed, fetch the download URL
+          if (data.status === 'completed' && !downloadUrl) {
+            fetchDownloadUrl(jobId);
+          }
+        }
       } catch (_) {}
     }, 3000);
     return () => {
       isCancelled = true;
       clearInterval(interval);
     };
-  }, [jobId]);
+  }, [jobId, downloadUrl]);
+
+  const fetchDownloadUrl = async (jobId: string) => {
+    try {
+      const res = await fetch(`/api/jobs/${jobId}/download`);
+      if (!res.ok) {
+        console.error('Failed to fetch download URL');
+        return;
+      }
+      const data = await res.json();
+      setDownloadUrl(data.url);
+    } catch (err) {
+      console.error('Error fetching download URL:', err);
+    }
+  };
+
+  const handleDownload = () => {
+    if (downloadUrl) {
+      window.open(downloadUrl, '_blank');
+    }
+  };
 
   return (
     <div className="App">
@@ -220,9 +249,35 @@ function App() {
                       jobStatus === 'failed' ? '#721c24' : '#856404'
               }}>{jobStatus ?? 'starting…'}</span></p>
               {jobStatus === 'completed' && (
-                <p style={{ marginTop: '10px', color: '#28a745' }}>
-                  🎉 Your mesh processing is complete! Check your S3 bucket for the results.
-                </p>
+                <div style={{ marginTop: '10px' }}>
+                  <p style={{ color: '#28a745', marginBottom: '10px' }}>
+                    🎉 Your mesh processing is complete!
+                  </p>
+                  {downloadUrl ? (
+                    <button
+                      onClick={handleDownload}
+                      style={{
+                        padding: '10px 20px',
+                        backgroundColor: '#28a745',
+                        color: 'white',
+                        border: 'none',
+                        borderRadius: '4px',
+                        fontSize: '16px',
+                        fontWeight: 'bold',
+                        cursor: 'pointer',
+                        transition: 'background-color 0.2s'
+                      }}
+                      onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#218838'}
+                      onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#28a745'}
+                    >
+                      📥 Download VTU File
+                    </button>
+                  ) : (
+                    <p style={{ color: '#666', fontStyle: 'italic' }}>
+                      Preparing download link...
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           </div>

@@ -144,7 +144,7 @@ async def get_job_status(job_id: str):
 
 @app.get("/api/jobs/{job_id}/download")
 async def get_download_url(job_id: str):
-    download_key = f"download/{job_id}"
+    download_key = f"vtus/{job_id}"
     url = s3_client.generate_presigned_url(
         "get_object",
         Params={"Bucket": MAAS_BUCKET_NAME, "Key": download_key}
