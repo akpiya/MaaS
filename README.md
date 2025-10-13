@@ -1,6 +1,6 @@
 # MaaS - Meshing as a Service
 
-MaaS is a web application to convert 3D surface meshes, in the form of .obj files, to volumetric meshes in the form of .vtu files. 
+MaaS is a web application to convert 3D surface meshes, in the form of .obj files, to volumetric meshes in the form of .vtu files.
 
 ## Overview
 
@@ -24,7 +24,7 @@ MaaS transforms input surface meshes (OBJ files) into volumetric tetrahedral mes
 
 /mesh_service - Core C++ mesh processing engine with
 
-/web - TypeScript frontend for file upload, viewing, and job management
+/api/web - TypeScript frontend for file upload, viewing, and job management
 
 ## Features
 
