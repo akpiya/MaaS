@@ -28,7 +28,7 @@
 namespace {
     /// @brief Finds min value and number of grid points along each dimension
     /// @return Mesh min and length along each dimension ((minX, numX), (minY, ...))
-    ArrD<std::pair<double, int>> generate_bounding_box(const tinyobj::attrib_t& attrib, const MesherConfig& config) {
+    ArrD<std::pair<double, int>> generate_bounding_box(const tinyobj::attrib_t& attrib, MesherConfig& config) {
         ArrD<double> min_array {};
         ArrD<double> max_array {};
         ArrD<int> len_array {};
@@ -44,6 +44,19 @@ namespace {
             }
         }
 
+        if (config.grid_length <= 0.0) {
+            double target_vertices = 1e5;
+            double dx = max_array[0] - min_array[0];
+            double dy = max_array[1] - min_array[1];
+            double dz = max_array[2] - min_array[2];
+
+            double volume = dx * dy * dz;
+            config.grid_length = std::cbrt(volume / target_vertices);
+
+            spdlog::info("Auto-calculated grid spacing: {:03.6f} for target vertices: {:.2e}",
+                         config.grid_length, target_vertices);
+        }
+
         for (std::size_t i { 0 }; i < Constants::DIMENSIONS; ++i) {
             len_array[i] = static_cast<int>(std::ceil((max_array[i] - min_array[i]) / (config.grid_length))) + 2 * config.border;
 
@@ -51,9 +64,11 @@ namespace {
             min_array[i] -= config.grid_length * config.border;
         }
 
+        long long estimated_vertices = static_cast<long long>(len_array[0]) * len_array[1] * len_array[2];
         spdlog::info("generate_bounding_box(): MinX {:03.2f} MinY {:03.2f} MinZ {:03.2f}", min_array[0], min_array[1], min_array[2]);
-        spdlog::info("generate_bounding_box(): MinY {:03.2f} MaxY {:03.2f} MaxZ {:03.2f}", max_array[0], max_array[1], max_array[2]);
+        spdlog::info("generate_bounding_box(): MaxX {:03.2f} MaxY {:03.2f} MaxZ {:03.2f}", max_array[0], max_array[1], max_array[2]);
         spdlog::info("generate_bounding_box(): LenX {0:d} LenY {1:d} LenZ {2:d}", len_array[0], len_array[1], len_array[2]);
+        spdlog::info("generate_bounding_box(): Estimated grid vertices: {}", estimated_vertices);
 
         return {std::make_pair(min_array[0], len_array[0]),
                 std::make_pair(min_array[1], len_array[1]),
@@ -86,7 +101,7 @@ namespace {
 #ifdef UNIT_TEST
 // Expose for testing only
 ArrD<std::pair<double, int>>
-test_generate_bounding_box(const tinyobj::attrib_t& attrib, const MesherConfig& config) {
+test_generate_bounding_box(const tinyobj::attrib_t& attrib, MesherConfig& config) {
     return generate_bounding_box(attrib, config);
 }
 #endif

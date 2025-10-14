@@ -67,7 +67,7 @@ static void download_s3_file(const Aws::String &object_id) {
 
 static void upload_s3_file(const Aws::String &object_id) {
     Aws::S3::Model::PutObjectRequest request;
-    std::string filename = "vtus/" + object_id;
+    std::string filename = "vtus/" + object_id + ".vtu";
 
     request.SetBucket(Constants::S3_BUCKET_NAME);
     request.SetKey(filename);
@@ -159,6 +159,7 @@ static invocation_response lambda_handler(invocation_request const& req) {
         config.input_filename = Constants::S3_OBJ_PATH;
         config.output_filename = Constants::S3_VTU_PATH;
         config.vtu_format = Constants::VTU_FORMAT;
+        config.grid_length = -1.0;
 
         IsosurfaceMesher isomesh { config };
 
@@ -170,6 +171,7 @@ static invocation_response lambda_handler(invocation_request const& req) {
             download_s3_file(object_id);
 
             spdlog::info("Running mesh processing");
+            update_dynamo_table(object_id, "running");
             isomesh.run();
 
             spdlog::info("Uploading result to S3");

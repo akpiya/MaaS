@@ -11,11 +11,11 @@
 int main()
 {
     MesherConfig config {};
-    config.input_filename = "/Users/akash/Documents/Projects/MaaS/mesh_service/tests/data/cow.obj";
+    config.input_filename = "/Users/akash/Documents/Projects/MaaS/mesh_service/tests/data/homer.obj";
     config.output_filename = "output.vtu";
     config.vtu_format = Constants::VTU_FORMAT;
     config.border = 0;
-    config.grid_length = 0.1;
+    config.grid_length = -1;
 
     IsosurfaceMesher isomesh { config };    
     isomesh.run();

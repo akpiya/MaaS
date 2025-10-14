@@ -26,7 +26,8 @@ docker run --name ${CONTAINER_NAME} \
         
         echo '==> Running CMake...'
         cmake -DCMAKE_PREFIX_PATH=\${INSTALL_PREFIX} \
-              -DCMAKE_BUILD_TYPE=Release ..
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBUILD_LAMBDA=ON ..
         
         echo '==> Building executable...'
         cmake --build . -j\$(nproc)

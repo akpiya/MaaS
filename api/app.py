@@ -18,7 +18,6 @@ logging.basicConfig(level=logging.INFO)
 API_ROOT_PATH = Path(__file__).parent
 WEB_BUILD_PATH = API_ROOT_PATH / "web" / "build"
 
-logging.info(f"Looking for web content in {WEB_BUILD_PATH}")
 
 app = FastAPI()
 
@@ -129,7 +128,7 @@ async def get_job_status(job_id: str):
 
 @app.get("/api/jobs/{job_id}/download")
 async def get_download_url(job_id: str):
-    download_key = f"vtus/{job_id}"
+    download_key = f"vtus/{job_id}.vtu"
     url = s3_client.generate_presigned_url(
         "get_object",
         Params={"Bucket": MAAS_BUCKET_NAME, "Key": download_key}

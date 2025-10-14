@@ -49,6 +49,23 @@ const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect }) => {
     setIsDragOver(false);
   }, []);
 
+  const handleLoadDefault = useCallback(async () => {
+    try {
+      // Use process.env.PUBLIC_URL to handle GitHub Pages subdirectory deployments
+      const cowUrl = `${process.env.PUBLIC_URL}/cow.obj`;
+      const response = await fetch(cowUrl);
+      if (!response.ok) {
+        throw new Error('Failed to load default model');
+      }
+      const blob = await response.blob();
+      const file = new File([blob], 'cow.obj', { type: 'text/plain' });
+      setSelectedFile(file);
+      onFileSelect(file);
+    } catch (error) {
+      console.error('Error loading default model:', error);
+      alert('Failed to load default model');
+    }
+  }, [onFileSelect]);
 
   return (
     <div className="upload-container">
@@ -72,6 +89,14 @@ const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect }) => {
           <label htmlFor="file-input" className="upload-button">
             Choose File
           </label>
+          <div style={{ margin: '15px 0', color: '#666' }}>or</div>
+          <button
+            onClick={handleLoadDefault}
+            className="upload-button"
+            style={{ cursor: 'pointer' }}
+          >
+            Try Default Model
+          </button>
         </div>
       </div>
       

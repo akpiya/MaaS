@@ -255,24 +255,37 @@ function App() {
                     🎉 Your mesh processing is complete!
                   </p>
                   {downloadUrl ? (
-                    <button
-                      onClick={handleDownload}
-                      style={{
-                        padding: '10px 20px',
-                        backgroundColor: '#28a745',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '4px',
-                        fontSize: '16px',
-                        fontWeight: 'bold',
-                        cursor: 'pointer',
-                        transition: 'background-color 0.2s'
-                      }}
-                      onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#218838'}
-                      onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#28a745'}
-                    >
-                      📥 Download VTU File
-                    </button>
+                    <>
+                      <button
+                        onClick={handleDownload}
+                        style={{
+                          padding: '10px 20px',
+                          backgroundColor: '#28a745',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '4px',
+                          fontSize: '16px',
+                          fontWeight: 'bold',
+                          cursor: 'pointer',
+                          transition: 'background-color 0.2s'
+                        }}
+                        onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#218838'}
+                        onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#28a745'}
+                      >
+                        📥 Download VTU File
+                      </button>
+                      <p style={{ marginTop: '15px', color: '#666', fontSize: '14px' }}>
+                        View model online via{' '}
+                        <a
+                          href="https://kitware.github.io/glance/app/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: '#007bff', textDecoration: 'none' }}
+                        >
+                          Kitware Glance
+                        </a>
+                      </p>
+                    </>
                   ) : (
                     <p style={{ color: '#666', fontStyle: 'italic' }}>
                       Preparing download link...
