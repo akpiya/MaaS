@@ -1,6 +1,8 @@
 # MaaS - Meshing as a Service
 
-MaaS is a web application to convert 3D surface meshes, in the form of .obj files, to volumetric meshes in the form of .vtu files.
+MaaS is a web application to convert 3D surface meshes, in the form of .obj files, to volumetric .vtu files.
+
+[Test it out here!](https://akpiya.github.io/MaaS/) and view the output mesh [here.](https://kitware.github.io/glance/app/)
 
 ## Overview
 
@@ -9,9 +11,9 @@ MaaS transforms input surface meshes (OBJ files) into volumetric tetrahedral mes
 ### Architecture
 ```
 ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Web Frontend  │    │   Python API    │    │  C++ Mesh Core  │
-│   (TypeScript)  │───▶│   (AWS Lambda)  │───▶│ (Isosurface +   │
-│                 │    │                 │    │  Volume Gen)    │
+│   Web Frontend  │    │   Python API    │    │  Meshing Worker │
+│   (TypeScript)  │───▶│   (AWS Lambda)  │───▶│  (C++ Lambda)   │
+│                 │    │                 │    │                 │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
         │                       │                       │
         ▼                       ▼                       ▼
@@ -24,7 +26,7 @@ MaaS transforms input surface meshes (OBJ files) into volumetric tetrahedral mes
 
 /mesh_service - Core C++ mesh processing engine with
 
-/api/web - TypeScript frontend for file upload, viewing, and job management
+/web - TypeScript frontend for file upload, viewing, and job management
 
 ## Features
 
@@ -39,29 +41,10 @@ MaaS transforms input surface meshes (OBJ files) into volumetric tetrahedral mes
 
 ### Prerequisites
 - CMake 3.10+
-- C++23 compatible compiler (GCC 13+, Clang 16+)
+- C++20 compatible compiler (GCC 13+, Clang 16+)
 - Python 3.17+ (for API)
 - Node.js 16+ (for frontend)
 
-### Local Development
-Build the mesh service:
-   ```bash
-   mkdir build && cd build
-   cmake ..
-   make -j$(nproc)
-   ```
-Run the API:
-   ```bash
-   cd api
-   pip install -r requirements.txt
-   python app.py
-   ```
-Start the frontend:
-   ```bash
-   cd api/web
-   npm install
-   npm start
-   ```
 
 ### Usage
 Upload an OBJ file through the web interface
@@ -75,7 +58,6 @@ The mesh processing pipeline uses:
 Output VTU files contain:
 - Tetrahedral elements with connectivity information
 - Node coordinates in 3D space
-- Element quality metrics
 
 ## Author
 Akash Piya
